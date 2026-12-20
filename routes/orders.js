@@ -14,7 +14,9 @@ router.get('/orders', function (req, res) {
     status: req.query.status || 'all',
     search: req.query.search || '',
     from: req.query.from || '',
-    to: req.query.to || ''
+    to: req.query.to || '',
+    paymentMode: req.query.paymentMode || '',
+    customerId: req.query.customerId || ''
   };
   res.json(orders.list(db, filters));
 });
@@ -44,14 +46,20 @@ router.post('/orders', function (req, res) {
     if (!q || q < 1) q = 1;
 
     // Note: hsn is stored on line items; tax slab is resolved via lib/tax.js
-    items.push({
-      id: p.id,
-      sku: p.sku,
-      name: p.name,
-      hsn: p.hsn,
-      price: p.price,
-      qty: q
-    });
+    (function () {
+      for (var j = 0; j < items.length; j++) {
+        if (items[j].id === p.id) { items[j].qty += q; return; }
+      }
+      items.push({
+        id: p.id,
+        sku: p.sku,
+        name: p.name,
+        hsn: p.hsn,
+        gstRate: p.gstRate,
+        price: p.price,
+        qty: q
+      });
+    })();
   }
 
   var stock = inventory.check(db.products, items);
@@ -70,6 +78,16 @@ router.post('/orders', function (req, res) {
 
   var totals = pricing.computeTotals(items, rawCoupon);
   var paymentMode = (body.paymentMode || 'cash').toLowerCase();
+  if (['cash', 'upi', 'card', 'khata', 'neft'].indexOf(paymentMode) === -1) {
+    return res.status(400).json({ error: 'Unsupported payment mode: ' + paymentMode });
+  }
+  var orderStatus = (body.status || 'completed').toLowerCase();
+  if (['completed', 'pending'].indexOf(orderStatus) === -1) {
+    return res.status(400).json({ error: 'New orders can only be completed or pending' });
+  }
+  if (body.amountReceived != null && body.amountReceived !== '' && Number(body.amountReceived) < totals.total && paymentMode !== 'khata') {
+    return res.status(400).json({ error: 'Amount received is less than the bill total' });
+  }
   var customerName = (body.customer || '').trim() || 'Walk-in';
   var customerId = body.customerId ? Number(body.customerId) : null;
 
@@ -96,13 +114,19 @@ router.post('/orders', function (req, res) {
     customer: customerName,
     customerId: customerId,
     paymentMode: paymentMode,
-    status: body.status || 'completed',
+    status: orderStatus,
     items: items,
     coupon: rawCoupon,
     subtotal: totals.subtotal,
     discount: totals.discount,
     tax: totals.tax,
-    total: totals.total
+    cgst: totals.cgst,
+    sgst: totals.sgst,
+    taxable: totals.taxable,
+    total: totals.total,
+    amountReceived: body.amountReceived,
+    notes: body.notes || '',
+    phone: body.phone || ''
   });
 
   store.appendAudit(db, 'ORDER_CREATED', 'Order #' + order.id + ' (' + customerName + ') ₹' + order.total.toFixed(2));

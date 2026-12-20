@@ -788,6 +788,9 @@ body {
   margin-top: 3px;
 }
 
+a.btn-block { display: block; text-align: center; text-decoration: none; margin-bottom: 8px; }
+button.btn-block { margin-bottom: 8px; }
+
 @media (max-width: 1024px) {
   .kpi-grid {
     grid-template-columns: repeat(2, 1fr);

@@ -1,9 +1,50 @@
-# ShopLedger_GFG
+# ShopLedger
 
-ShopLedger is a Node.js and Express point-of-sale application for inventory, GST invoicing and Khata credit ledgers.
+A complete Node.js + Express point-of-sale for a kirana/wholesale shop:
+inventory, HSN-wise GST invoicing (CGST/SGST), coupons, Khata credit ledger,
+purchases, returns, expenses, analytics and CSV/backup exports — in a
+single-page browser UI with no build step.
 
-Install dependencies with `npm install` and start locally with `npm start`.
-Run the regression suite with `node --test`.
+## Run
 
-The application expects a local `data/db.json`, which is excluded from version control because it contains customer records. Supply a local database before starting the app.
-Set `SHOPLEDGER_ADMIN_KEY` in the environment to enable admin export.
+```bash
+npm install
+npm start          # http://localhost:3000  (PORT env to change)
+npm test           # node --test
+```
+
+If `data/db.json` is missing it is auto-seeded with starter products,
+customers and orders. Override the location with `SHOPLEDGER_DB=/path/db.json`
+(useful for tests/deployments). Writes are atomic (tmp file + rename).
+
+Set `SHOPLEDGER_ADMIN_KEY` to enable admin export/backup/reset:
+`GET /api/admin/export?key=…`, `GET /api/admin/backup?key=…`, `POST /api/admin/reset?key=…`.
+
+## Features
+
+- **POS** — catalogue search (name/SKU/HSN, press `/`), category pills,
+  quantity steppers, live price preview via `POST /api/pricing/preview`,
+  coupons (SAVE10, FLAT50, WELCOME, WHOLESALE15), cash/UPI/card/Khata,
+  amount tendered with change-due, notes, pending/completed orders.
+- **GST invoicing** — per-HSN slabs from `config.js` (5/12/18%), discount
+  apportioned per line before tax, CGST/SGST split, printable invoice at
+  `/orders/:id/invoice`, and an accountant reconciliation tab comparing
+  ledger vs invoice totals.
+- **Orders** — search/status/date-range/payment/customer filters, cancel
+  (restocks + reverses Khata), status transitions (pending → completed),
+  returns (restock + refund amount), CSV export.
+- **Khata** — credit limits enforced at checkout, settlements (cash/UPI/NEFT),
+  customer statements (`GET /api/customers/:id/statement`), customer CSV.
+- **Manage** — add/edit products, stock adjustments, purchases (stock-in with
+  supplier/cost), expenses, shop settings (`PUT /api/settings`),
+  audit log, backup/reset.
+- **Analytics** — `GET /api/reports/analytics`: revenue, avg order value,
+  units, sales by day/category/payment, GST by slab, top products, low-stock
+  list, and estimated profit (revenue − purchases − expenses − returns).
+  Dashboard summary at `GET /api/reports/dashboard`; health at `/api/health`.
+
+## Layout
+
+`server.js` mounts routers (`routes/`) over pure logic in `lib/`
+(pricing, tax, coupons, inventory, ledger, invoice, reports, manage, store).
+Data lives in `data/db.json` (git-ignored; `lib/seed.js` is the starter copy).

@@ -13,7 +13,7 @@
         <div class="brand-logo">SL</div>
         <div>
           <div class="brand-title">
-            ShopLedger <span class="version-pill">v0.8.4</span>
+            ShopLedger <span class="version-pill">v1.0.0</span>
           </div>
           <div class="brand-sub" id="shop-subtitle">Corner Shop Kirana &amp; Wholesale &middot; Sadashiv Peth, Pune</div>
         </div>
@@ -67,6 +67,8 @@
       <a href="#audit" id="tab-audit" class="tab-link">
         Inventory &amp; GST Audit <span class="tab-badge warn" id="badge-audit">!</span>
       </a>
+      <a href="#manage" id="tab-manage" class="tab-link">Manage &amp; Stock</a>
+      <a href="#analytics" id="tab-analytics" class="tab-link">Analytics</a>
     </nav>
 
     <!-- TAB 1: NEW ORDER (POS) -->
@@ -137,6 +139,7 @@
                 <select id="payment-mode">
                   <option value="cash">Cash Counter</option>
                   <option value="upi">UPI / QR Scan</option>
+                  <option value="card">Card</option>
                   <option value="khata">Khata (Customer Credit)</option>
                 </select>
               </div>
@@ -187,6 +190,18 @@
               </div>
             </div>
 
+            <div class="form-row">
+              <div class="form-group">
+                <label for="amount-received">Amount Received (₹)</label>
+                <input id="amount-received" type="number" min="0" step="0.01" placeholder="Exact / tendered">
+              </div>
+              <div class="form-group">
+                <label for="order-notes">Notes</label>
+                <input id="order-notes" type="text" placeholder="Optional note">
+              </div>
+            </div>
+            <div id="changedue" class="field-hint"></div>
+
             <button id="place" type="button" class="btn btn-primary btn-block">
               Place Order &amp; Commit Stock
             </button>
@@ -232,6 +247,7 @@
           <div class="filter-actions">
             <button type="button" class="btn btn-secondary" id="btn-filter-orders">Apply Filter</button>
             <button type="button" class="btn btn-ghost" id="btn-reset-orders">Reset</button>
+            <a class="btn btn-secondary" href="/api/reports/export/orders.csv">Export CSV ↓</a>
           </div>
         </div>
 
@@ -399,6 +415,102 @@
             <tbody></tbody>
           </table>
         </div>
+      </div>
+    </section>
+
+    <!-- TAB 5: MANAGE -->
+    <section id="view-manage" class="tab-view" style="display:none">
+      <div id="manage-msg"></div>
+      <div class="khata-layout">
+        <div class="panel">
+          <div class="panel-header"><div><h2 class="panel-title">Add Product</h2><p class="panel-desc">New SKU with HSN/GST slab (resolved automatically)</p></div></div>
+          <div class="drawer-body">
+            <div class="form-group"><label for="np-name">Name *</label><input id="np-name" type="text"></div>
+            <div class="form-row">
+              <div class="form-group"><label for="np-sku">SKU</label><input id="np-sku" type="text" placeholder="auto"></div>
+              <div class="form-group"><label for="np-category">Category</label><input id="np-category" type="text" value="General"></div>
+            </div>
+            <div class="form-row">
+              <div class="form-group"><label for="np-hsn">HSN</label><input id="np-hsn" type="text" placeholder="1006"></div>
+              <div class="form-group"><label for="np-unit">Unit</label><input id="np-unit" type="text" value="unit"></div>
+            </div>
+            <div class="form-row">
+              <div class="form-group"><label for="np-price">Sell Price (₹) *</label><input id="np-price" type="number" min="0.01" step="0.01"></div>
+              <div class="form-group"><label for="np-cost">Cost Price (₹)</label><input id="np-cost" type="number" min="0" step="0.01"></div>
+            </div>
+            <div class="form-row">
+              <div class="form-group"><label for="np-stock">Opening Stock</label><input id="np-stock" type="number" min="0" value="0"></div>
+              <div class="form-group"><label for="np-reorder">Reorder Level</label><input id="np-reorder" type="number" min="0" value="10"></div>
+            </div>
+            <button type="button" class="btn btn-primary btn-block" id="btn-add-product">Add Product</button>
+            <hr class="divider">
+            <h3 class="sub-heading">Record Purchase (Stock In)</h3>
+            <div class="form-group"><label for="pur-product">Product</label><select id="pur-product"></select></div>
+            <div class="form-row">
+              <div class="form-group"><label for="pur-qty">Qty</label><input id="pur-qty" type="number" min="1" value="1"></div>
+              <div class="form-group"><label for="pur-cost">Unit Cost (₹)</label><input id="pur-cost" type="number" min="0" step="0.01"></div>
+            </div>
+            <div class="form-group"><label for="pur-supplier">Supplier</label><input id="pur-supplier" type="text"></div>
+            <button type="button" class="btn btn-secondary btn-block" id="btn-purchase">Record Purchase</button>
+            <div id="purchases-list" class="settlements-feed"></div>
+          </div>
+        </div>
+
+        <div>
+          <div class="panel" style="margin-bottom:20px">
+            <div class="panel-header"><div><h2 class="panel-title">Add Customer (Khata)</h2></div></div>
+            <div class="drawer-body">
+              <div class="form-group"><label for="nc-name">Name *</label><input id="nc-name" type="text"></div>
+              <div class="form-row">
+                <div class="form-group"><label for="nc-phone">Phone</label><input id="nc-phone" type="text"></div>
+                <div class="form-group"><label for="nc-type">Type</label><select id="nc-type"><option>Retail</option><option>Wholesale</option></select></div>
+              </div>
+              <div class="form-row">
+                <div class="form-group"><label for="nc-gstin">GSTIN</label><input id="nc-gstin" type="text"></div>
+                <div class="form-group"><label for="nc-limit">Credit Limit (₹)</label><input id="nc-limit" type="number" min="0" value="5000"></div>
+              </div>
+              <div class="form-group"><label for="nc-opening">Opening Balance (₹)</label><input id="nc-opening" type="number" min="0" step="0.01" value="0"></div>
+              <button type="button" class="btn btn-primary btn-block" id="btn-add-customer">Add Customer</button>
+            </div>
+          </div>
+
+          <div class="panel" style="margin-bottom:20px">
+            <div class="panel-header"><div><h2 class="panel-title">Record Expense</h2></div></div>
+            <div class="drawer-body">
+              <div class="form-row">
+                <div class="form-group"><label for="exp-category">Category</label><input id="exp-category" type="text" value="General"></div>
+                <div class="form-group"><label for="exp-amount">Amount (₹) *</label><input id="exp-amount" type="number" min="0.01" step="0.01"></div>
+              </div>
+              <div class="form-group"><label for="exp-desc">Description *</label><input id="exp-desc" type="text"></div>
+              <button type="button" class="btn btn-secondary btn-block" id="btn-expense">Record Expense</button>
+              <div id="expenses-list" class="settlements-feed"></div>
+            </div>
+          </div>
+
+          <div class="panel">
+            <div class="panel-header"><div><h2 class="panel-title">Exports &amp; Backup</h2><p class="panel-desc">Downloads (backup/reset need SHOPLEDGER_ADMIN_KEY)</p></div></div>
+            <div class="drawer-body">
+              <a class="btn btn-secondary btn-block" href="/api/reports/export/orders.csv">Orders CSV ↓</a>
+              <a class="btn btn-secondary btn-block" href="/api/reports/export/products.csv">Products CSV ↓</a>
+              <a class="btn btn-secondary btn-block" href="/api/reports/export/customers.csv">Customers CSV ↓</a>
+              <div class="form-group"><label for="admin-key">Admin Key</label><input id="admin-key" type="password" placeholder="SHOPLEDGER_ADMIN_KEY"></div>
+              <button type="button" class="btn btn-ghost btn-block" id="btn-backup">Download Backup JSON ↓</button>
+              <button type="button" class="btn btn-danger-outline btn-block" id="btn-reset-db">Reset DB to Starter Data</button>
+              <hr class="divider">
+              <h3 class="sub-heading">Recent Activity (Audit Log)</h3>
+              <div id="audit-list" class="settlements-feed"></div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- TAB 6: ANALYTICS -->
+    <section id="view-analytics" class="tab-view" style="display:none">
+      <div class="panel">
+        <div class="panel-header"><div><h2 class="panel-title">Business Analytics</h2><p class="panel-desc">Sales, GST by slab, top products, profit estimate (revenue − purchases − expenses − returns)</p></div>
+        <button type="button" class="btn btn-ghost btn-sm" id="btn-refresh-analytics">Refresh</button></div>
+        <div id="analytics-body" class="drawer-body">Loading…</div>
       </div>
     </section>
   </main>

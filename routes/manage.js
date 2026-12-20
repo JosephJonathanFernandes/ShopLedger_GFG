@@ -1,0 +1,179 @@
+var express = require('express');
+var config = require('../config');
+var store = require('../lib/store');
+var manage = require('../lib/manage');
+var ledger = require('../lib/ledger');
+var inventory = require('../lib/inventory');
+var reports = require('../lib/reports');
+
+var router = express.Router();
+
+function audit(db, action, details) { store.appendAudit(db, action, details); store.write(db); }
+
+// --- Products ---
+router.post('/products', function (req, res) {
+  var db = store.read();
+  var r = manage.createProduct(db, req.body || {});
+  if (!r.ok) return res.status(400).json({ error: r.error });
+  audit(db, 'PRODUCT_CREATED', r.product.sku + ' ' + r.product.name);
+  res.status(201).json(r.product);
+});
+
+router.put('/products/:id', function (req, res) {
+  var db = store.read();
+  var r = manage.updateProduct(db, req.params.id, req.body || {});
+  if (!r.ok) return res.status(400).json({ error: r.error });
+  audit(db, 'PRODUCT_UPDATED', r.product.sku + ' ' + r.product.name);
+  res.json(r.product);
+});
+
+router.post('/products/:id/stock-adjust', function (req, res) {
+  var db = store.read();
+  var delta = parseInt((req.body || {}).delta, 10);
+  if (isNaN(delta)) return res.status(400).json({ error: 'delta (integer) is required' });
+  var r = inventory.adjust(db.products, req.params.id, delta);
+  if (!r.ok) return res.status(400).json({ error: r.error });
+  audit(db, 'STOCK_ADJUSTED', r.product.sku + ' delta ' + delta + ' -> stock ' + r.product.stock);
+  res.json(r.product);
+});
+
+// --- Purchases (inward stock) ---
+router.get('/purchases', function (req, res) {
+  var db = store.read();
+  res.json(db.purchases || []);
+});
+router.post('/purchases', function (req, res) {
+  var db = store.read();
+  var r = manage.recordPurchase(db, req.body || {});
+  if (!r.ok) return res.status(400).json({ error: r.error });
+  audit(db, 'PURCHASE_RECORDED', r.purchase.name + ' x' + r.purchase.qty);
+  res.status(201).json(r);
+});
+
+// --- Returns ---
+router.get('/returns', function (req, res) {
+  var db = store.read();
+  res.json(db.returns || []);
+});
+router.post('/orders/:id/return', function (req, res) {
+  var db = store.read();
+  var r = manage.recordReturn(db, req.params.id, req.body || {});
+  if (!r.ok) return res.status(400).json({ error: r.error });
+  audit(db, 'RETURN_RECORDED', 'Order #' + req.params.id + ' return recorded');
+  res.status(201).json(r);
+});
+
+// --- Expenses ---
+router.get('/expenses', function (req, res) {
+  var db = store.read();
+  res.json(db.expenses || []);
+});
+router.post('/expenses', function (req, res) {
+  var db = store.read();
+  var r = manage.recordExpense(db, req.body || {});
+  if (!r.ok) return res.status(400).json({ error: r.error });
+  audit(db, 'EXPENSE_RECORDED', r.expense.description + ' ' + r.expense.amount);
+  res.status(201).json(r);
+});
+
+// --- Customers ---
+router.post('/customers', function (req, res) {
+  var db = store.read();
+  var r = ledger.createCustomer(db, req.body || {});
+  if (!r.ok) return res.status(400).json({ error: r.error });
+  audit(db, 'CUSTOMER_CREATED', r.customer.name);
+  res.status(201).json(r.customer);
+});
+router.put('/customers/:id', function (req, res) {
+  var db = store.read();
+  var r = ledger.updateCustomer(db, req.params.id, req.body || {});
+  if (!r.ok) return res.status(404).json({ error: r.error });
+  audit(db, 'CUSTOMER_UPDATED', r.customer.name);
+  res.json(r.customer);
+});
+router.get('/customers/:id/statement', function (req, res) {
+  var db = store.read();
+  var s = ledger.getStatement(db, req.params.id);
+  if (!s) return res.status(404).json({ error: 'Customer not found' });
+  res.json(s);
+});
+
+// --- Order status transitions ---
+router.post('/orders/:id/status', function (req, res) {
+  var db = store.read();
+  var orders = require('../lib/orders');
+  var next = String((req.body || {}).status || '').toLowerCase();
+  var r = orders.setStatus(db, req.params.id, next, (req.body || {}).reason || '');
+  if (!r.ok) return res.status(400).json({ error: r.error });
+  audit(db, 'ORDER_STATUS', 'Order #' + r.order.id + ' -> ' + next);
+  res.json(r.order);
+});
+
+// --- Analytics & settings & audit ---
+router.get('/reports/analytics', function (req, res) {
+  var db = store.read();
+  res.json(reports.getAnalytics(db));
+});
+router.get('/settings', function (req, res) {
+  var db = store.read();
+  res.json({ shop: Object.assign({}, config.shop, db.settings || {}) });
+});
+router.put('/settings', function (req, res) {
+  var db = store.read();
+  var allowed = ['name', 'tagline', 'address', 'phone', 'gstin', 'stateCode'];
+  allowed.forEach(function (k) { if (req.body && req.body[k] != null) { db.settings[k] = String(req.body[k]); config.shop[k] = String(req.body[k]); } });
+  audit(db, 'SETTINGS_UPDATED', 'Shop settings updated');
+  res.json({ shop: Object.assign({}, config.shop, db.settings) });
+});
+router.get('/audit', function (req, res) {
+  var db = store.read();
+  res.json((db.auditLog || []).slice(0, 100));
+});
+
+// --- CSV exports ---
+function csv(res, name, content) {
+  res.setHeader('Content-Type', 'text/csv; charset=utf-8');
+  res.setHeader('Content-Disposition', 'attachment; filename="' + name + '"');
+  res.send(content);
+}
+router.get('/reports/export/orders.csv', function (req, res) {
+  var db = store.read();
+  var rows = (db.orders || []).map(function (o) {
+    return [o.id, o.date, o.customer, o.paymentMode, o.status, o.coupon, o.subtotal, o.discount, o.tax, o.total];
+  });
+  csv(res, 'orders.csv', reports.toCsv(['id','date','customer','paymentMode','status','coupon','subtotal','discount','tax','total'], rows));
+});
+router.get('/reports/export/products.csv', function (req, res) {
+  var db = store.read();
+  var rows = (db.products || []).map(function (p) {
+    return [p.id, p.sku, p.name, p.category, p.hsn, p.price, p.stock, p.reserved || 0, inventory.getSellableStock(p)];
+  });
+  csv(res, 'products.csv', reports.toCsv(['id','sku','name','category','hsn','price','stock','reserved','sellable'], rows));
+});
+router.get('/reports/export/customers.csv', function (req, res) {
+  var db = store.read();
+  var rows = ledger.listCustomers(db).map(function (c) {
+    return [c.id, c.name, c.phone, c.type, c.gstin, c.creditLimit, c.openingBalance, c.totalBilled, c.totalSettled, c.balance];
+  });
+  csv(res, 'customers.csv', reports.toCsv(['id','name','phone','type','gstin','creditLimit','openingBalance','totalBilled','totalSettled','balance'], rows));
+});
+
+// --- Admin backup / reset (key-gated like export) ---
+function requireAdmin(req, res) {
+  if (!config.adminKey || req.query.key !== config.adminKey) { res.sendStatus(403); return false; }
+  return true;
+}
+router.get('/admin/backup', function (req, res) {
+  if (!requireAdmin(req, res)) return;
+  var db = store.read();
+  res.setHeader('Content-Disposition', 'attachment; filename="shopledger-backup.json"');
+  res.json(db);
+});
+router.post('/admin/reset', function (req, res) {
+  if (!requireAdmin(req, res)) return;
+  var seed = JSON.parse(JSON.stringify(require('../lib/seed')));
+  store.write(store.ensureStructure(seed));
+  res.json({ ok: true, message: 'Database reset to starter data' });
+});
+
+module.exports = router;

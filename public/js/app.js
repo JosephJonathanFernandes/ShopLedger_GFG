@@ -202,6 +202,14 @@ function updateCartPreview() {
     document.getElementById('preview-discount').textContent = '-' + fmtMoney(t.discount);
     document.getElementById('preview-tax').textContent = fmtMoney(t.tax);
     document.getElementById('preview-total').textContent = fmtMoney(t.total);
+    window._lastTotal = t.total;
+    var amtEl = document.getElementById('amount-received');
+    var cdEl = document.getElementById('changedue');
+    if (amtEl && amtEl.value && cdEl) {
+      var diff = Number(amtEl.value) - t.total;
+      cdEl.textContent = diff >= 0 ? 'Change due: ' + fmtMoney(diff) : 'Short by: ' + fmtMoney(-diff);
+      cdEl.className = diff >= 0 ? 'field-hint ok' : 'field-hint err';
+    }
 
     if (couponCode && res.couponStatus) {
       if (res.couponStatus.valid) {
@@ -272,7 +280,8 @@ function loadOrders() {
 
       var st = o.status || 'completed';
       var cancelBtn = st !== 'cancelled'
-        ? ' <button type="button" class="btn btn-danger-outline" onclick="cancelOrder(' + o.id + ')">Cancel</button>'
+        ? ' <button type="button" class="btn btn-danger-outline" onclick="cancelOrder(' + o.id + ')">Cancel</button>' +
+          ' <button type="button" class="btn btn-ghost btn-sm" onclick="returnOrder(' + o.id + ')">Return</button>'
         : '';
 
       html += '<tr>' +
@@ -301,6 +310,19 @@ function loadOrders() {
     document.querySelector('#orders tbody').innerHTML = html;
   });
 }
+
+window.returnOrder = function (orderId) {
+  var reason = prompt('Return reason (e.g. damaged / wrong item):', 'Customer return');
+  if (reason === null) return;
+  var msgEl = document.getElementById('orders-action-msg');
+  post('/api/orders/' + orderId + '/return', { reason: reason }, function (status, res) {
+    if (status === 201) {
+      msgEl.className = 'ok';
+      msgEl.textContent = 'Return recorded for order #' + orderId + ' (' + fmtMoney(res.ret.amount) + '). Stock restored.';
+      loadProducts(); loadDashboardSummary();
+    } else { msgEl.className = 'err'; msgEl.textContent = (res && res.error) || 'Return failed'; }
+  });
+};
 
 window.cancelOrder = function (orderId) {
   var msgEl = document.getElementById('orders-action-msg');
@@ -331,7 +353,7 @@ function renderKhataTable(customers, settlements) {
       '<td class="r">' + fmtMoney(c.creditLimit) + '</td>' +
       '<td class="r">' + fmtMoney(c.openingBalance) + '</td>' +
       '<td class="r">' + fmtMoney(c.totalBilled) + '</td>' +
-      '<td class="r">' + String(c.totalSettled) + '</td>' +
+      '<td class="r">' + fmtMoney(c.totalSettled) + '</td>' +
       '<td class="r"><strong style="color:' + balColor + '">' + fmtMoney(c.balance) + '</strong></td>' +
       '<td class="r"><button type="button" class="btn btn-ghost btn-sm" onclick="prefillSettlement(' + c.id + ')">Settle</button></td>' +
       '</tr>';
@@ -427,7 +449,7 @@ function loadGstReconciliation() {
 }
 
 function showTab(which) {
-  var tabs = ['new', 'orders', 'khata', 'audit'];
+  var tabs = ['new', 'orders', 'khata', 'audit', 'manage', 'analytics'];
   for (var i = 0; i < tabs.length; i++) {
     var t = tabs[i];
     document.getElementById('view-' + t).style.display = (t === which) ? '' : 'none';
@@ -439,6 +461,67 @@ function showTab(which) {
     loadGstReconciliation();
     renderInventoryAuditTable();
   }
+  if (which === 'manage') { loadManage(); }
+  if (which === 'analytics') { loadAnalytics(); }
+}
+
+function manageMsg(ok, text) {
+  var el = document.getElementById('manage-msg');
+  el.className = ok ? 'ok' : 'err';
+  el.textContent = text;
+}
+function refreshAll() { loadProducts(); loadCustomersDropdown(); loadDashboardSummary(); }
+
+function loadManage() {
+  var sel = document.getElementById('pur-product');
+  sel.innerHTML = allProducts.map(function (p) { return '<option value="' + p.id + '">' + p.name + ' (' + p.sku + ')</option>'; }).join('');
+  get('/api/purchases', function (d) {
+    document.getElementById('purchases-list').innerHTML = (d || []).slice(0, 8).map(function (p) {
+      return '<div class="settlement-card"><div class="settlement-card-top"><span>' + p.name + ' ×' + p.qty + '</span><span>' + fmtMoney(p.total) + '</span></div><div class="settlement-card-sub">' + p.date + ' · ' + (p.supplier || '') + '</div></div>';
+    }).join('') || '<div class="prod-cat">No purchases recorded.</div>';
+  });
+  get('/api/expenses', function (d) {
+    document.getElementById('expenses-list').innerHTML = (d || []).slice(0, 8).map(function (e) {
+      return '<div class="settlement-card"><div class="settlement-card-top"><span>' + e.description + '</span><span>' + fmtMoney(e.amount) + '</span></div><div class="settlement-card-sub">' + e.date + ' · ' + e.category + '</div></div>';
+    }).join('') || '<div class="prod-cat">No expenses recorded.</div>';
+  });
+  get('/api/audit', function (d) {
+    document.getElementById('audit-list').innerHTML = (d || []).slice(0, 10).map(function (a) {
+      return '<div class="settlement-card"><div class="settlement-card-top"><span>' + a.action + '</span></div><div class="settlement-card-sub">' + a.details + '</div></div>';
+    }).join('') || '<div class="prod-cat">No activity yet.</div>';
+  });
+}
+
+function barRows(obj, money) {
+  var keys = Object.keys(obj || {});
+  var max = 0; keys.forEach(function (k) { max = Math.max(max, obj[k]); });
+  if (!keys.length) return '<div class="prod-cat">No data.</div>';
+  return keys.map(function (k) {
+    var pct = max ? Math.round(obj[k] / max * 100) : 0;
+    return '<div style="margin:6px 0"><div style="display:flex;justify-content:space-between;font-size:13px"><span>' + k + '</span><strong>' + (money ? fmtMoney(obj[k]) : obj[k]) + '</strong></div>' +
+      '<div style="height:8px;background:#e2e8f0;border-radius:4px"><div style="height:8px;width:' + pct + '%;background:#0f766e;border-radius:4px"></div></div></div>';
+  }).join('');
+}
+
+function loadAnalytics() {
+  var el = document.getElementById('analytics-body');
+  get('/api/reports/analytics', function (d) {
+    if (!d) { el.innerHTML = 'Failed to load analytics.'; return; }
+    var byDay = {};
+    (d.salesByDay || []).forEach(function (r) { byDay[r.date] = r.revenue; });
+    el.innerHTML =
+      '<div class="kpi-grid" style="margin-bottom:16px">' +
+      '<div class="kpi-card"><div class="kpi-label">Avg Order Value</div><div class="kpi-value">' + fmtMoney(d.avgOrderValue) + '</div></div>' +
+      '<div class="kpi-card"><div class="kpi-label">Units Sold</div><div class="kpi-value">' + d.totalUnits + '</div></div>' +
+      '<div class="kpi-card"><div class="kpi-label">Est. Profit</div><div class="kpi-value">' + fmtMoney(d.estimatedProfit) + '</div><div class="kpi-foot">Purchases ' + fmtMoney(d.purchasesTotal) + ' · Expenses ' + fmtMoney(d.expensesTotal) + ' · Returns ' + fmtMoney(d.returnsTotal) + '</div></div>' +
+      '</div>' +
+      '<h3 class="sub-heading">Sales by Day</h3>' + barRows(byDay, true) +
+      '<h3 class="sub-heading">Sales by Category</h3>' + barRows(d.salesByCategory, true) +
+      '<h3 class="sub-heading">Sales by Payment</h3>' + barRows(d.salesByPayment, true) +
+      '<h3 class="sub-heading">GST by Slab</h3>' + (d.gstBySlab || []).map(function (g) { return '<div class="cart-mini-item"><span>' + g.slab + ' (taxable ' + fmtMoney(g.taxable) + ')</span><strong>' + fmtMoney(g.tax) + '</strong></div>'; }).join('') +
+      '<h3 class="sub-heading">Top Products</h3>' + (d.topProducts || []).map(function (p, i) { return '<div class="cart-mini-item"><span>' + (i + 1) + '. ' + p.name + ' (' + p.qty + ' sold)</span><strong>' + fmtMoney(p.revenue) + '</strong></div>'; }).join('') +
+      '<h3 class="sub-heading">Low Stock</h3>' + (d.lowStock || []).map(function (p) { return '<div class="cart-mini-item"><span>' + p.name + '</span><strong>' + p.sellable + ' left</strong></div>'; }).join('') || '<div class="prod-cat">All stocked.</div>';
+  });
 }
 
 // Event bindings
@@ -446,6 +529,12 @@ document.getElementById('tab-new').onclick = function () { showTab('new'); retur
 document.getElementById('tab-orders').onclick = function () { showTab('orders'); return false; };
 document.getElementById('tab-khata').onclick = function () { showTab('khata'); return false; };
 document.getElementById('tab-audit').onclick = function () { showTab('audit'); return false; };
+document.getElementById('tab-manage').onclick = function () { showTab('manage'); return false; };
+document.getElementById('tab-analytics').onclick = function () { showTab('analytics'); return false; };
+document.getElementById('btn-refresh-analytics').onclick = loadAnalytics;
+document.addEventListener('keydown', function (e) {
+  if (e.key === '/' && document.activeElement.tagName !== 'INPUT' && document.activeElement.tagName !== 'SELECT') { e.preventDefault(); document.getElementById('pos-search').focus(); }
+});
 document.getElementById('recon-alert-btn').onclick = function () { showTab('audit'); };
 
 document.getElementById('pos-search').oninput = function () {
@@ -514,7 +603,9 @@ document.getElementById('place').onclick = function () {
     customer: document.getElementById('customer').value,
     paymentMode: document.getElementById('payment-mode').value,
     status: document.getElementById('order-status').value,
-    coupon: document.getElementById('coupon').value
+    coupon: document.getElementById('coupon').value,
+    amountReceived: document.getElementById('amount-received').value || null,
+    notes: document.getElementById('order-notes').value
   };
 
   post('/api/orders', payload, function (status, res) {
@@ -569,6 +660,45 @@ document.getElementById('btn-record-settlement').onclick = function () {
       khataMsg.className = 'err';
       khataMsg.textContent = (res && res.error) ? res.error : 'Failed to record settlement';
     }
+  });
+};
+
+// Manage tab handlers
+document.getElementById('btn-add-product').onclick = function () {
+  post('/api/products', {
+    name: document.getElementById('np-name').value, sku: document.getElementById('np-sku').value || null,
+    category: document.getElementById('np-category').value, hsn: document.getElementById('np-hsn').value,
+    unit: document.getElementById('np-unit').value, price: document.getElementById('np-price').value,
+    costPrice: document.getElementById('np-cost').value || null, stock: document.getElementById('np-stock').value,
+    reorderLevel: document.getElementById('np-reorder').value
+  }, function (s, r) { manageMsg(s < 300, s < 300 ? 'Product added: ' + r.name : (r.error || 'Failed')); if (s < 300) refreshAll(); });
+};
+document.getElementById('btn-purchase').onclick = function () {
+  post('/api/purchases', {
+    productId: Number(document.getElementById('pur-product').value), qty: document.getElementById('pur-qty').value,
+    unitCost: document.getElementById('pur-cost').value || null, supplier: document.getElementById('pur-supplier').value
+  }, function (s, r) { manageMsg(s < 300, s < 300 ? 'Purchase recorded. Stock now ' + r.product.stock : (r.error || 'Failed')); if (s < 300) { refreshAll(); loadManage(); } });
+};
+document.getElementById('btn-add-customer').onclick = function () {
+  post('/api/customers', {
+    name: document.getElementById('nc-name').value, phone: document.getElementById('nc-phone').value,
+    type: document.getElementById('nc-type').value, gstin: document.getElementById('nc-gstin').value,
+    creditLimit: document.getElementById('nc-limit').value, openingBalance: document.getElementById('nc-opening').value
+  }, function (s, r) { manageMsg(s < 300, s < 300 ? 'Customer added: ' + r.name : (r.error || 'Failed')); if (s < 300) refreshAll(); });
+};
+document.getElementById('btn-expense').onclick = function () {
+  post('/api/expenses', {
+    category: document.getElementById('exp-category').value, amount: document.getElementById('exp-amount').value,
+    description: document.getElementById('exp-desc').value
+  }, function (s, r) { manageMsg(s < 300, s < 300 ? 'Expense recorded.' : (r.error || 'Failed')); if (s < 300) { loadManage(); loadDashboardSummary(); } });
+};
+document.getElementById('btn-backup').onclick = function () {
+  window.open('/api/admin/backup?key=' + encodeURIComponent(document.getElementById('admin-key').value), '_blank');
+};
+document.getElementById('btn-reset-db').onclick = function () {
+  if (!confirm('Reset database to starter data? This cannot be undone.')) return;
+  post('/api/admin/reset?key=' + encodeURIComponent(document.getElementById('admin-key').value), {}, function (s, r) {
+    manageMsg(s < 300, s < 300 ? 'Database reset.' : 'Reset failed (check admin key)'); if (s < 300) refreshAll();
   });
 };
 
