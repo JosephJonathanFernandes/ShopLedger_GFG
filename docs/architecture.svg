@@ -1,0 +1,99 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="800" viewBox="0 0 1200 800">
+  <defs>
+    <marker id="arrow" markerWidth="9" markerHeight="9" refX="8" refY="4" orient="auto"><path d="M0 0L8 4L0 8Z" fill="#45617b"/></marker>
+  </defs>
+  <rect width="1200" height="800" fill="#f4f7fa"/>
+  <g font-family="Arial, sans-serif" fill="#20354a">
+    <text x="32" y="43" font-size="27" font-weight="bold">ShopLedger architecture</text>
+    <text x="32" y="67" font-size="15">Application modules and order placement</text>
+    <g fill="#fff" stroke="#9aafc1" stroke-width="1.5">
+      <rect x="32" y="95" width="250" height="70" rx="9"/>
+      <rect x="354" y="95" width="260" height="70" rx="9"/>
+      <rect x="696" y="95" width="216" height="70" rx="9"/>
+      <rect x="982" y="95" width="186" height="70" rx="9"/>
+      <rect x="32" y="213" width="250" height="250" rx="10"/>
+      <rect x="354" y="213" width="558" height="400" rx="10"/>
+    </g>
+    <rect x="982" y="95" width="186" height="70" rx="9" fill="#e0efe7" stroke="#658d76"/>
+    <text x="48" y="120" font-size="17" font-weight="bold">Browser UI · public/</text>
+    <text x="48" y="145" font-size="14">index.html · js/app.js</text>
+    <text x="370" y="120" font-size="17" font-weight="bold">server.js</text>
+    <text x="370" y="145" font-size="14">Express and invoice route</text>
+    <text x="712" y="120" font-size="17" font-weight="bold">config.js</text>
+    <text x="712" y="145" font-size="14">Rates, coupons, shop</text>
+    <text x="998" y="120" font-size="17" font-weight="bold">data/db.json</text>
+    <text x="998" y="145" font-size="14">Persistent records</text>
+    <g stroke="#45617b" stroke-width="2" fill="none" marker-end="url(#arrow)">
+      <path d="M282 130H354"/>
+      <path d="M484 165V187H156V213"/>
+      <path d="M282 298H354"/>
+      <path d="M912 569H1074V165"/>
+      <path d="M804 213V165"/>
+    </g>
+    <text x="292" y="119" font-size="12">HTTP</text>
+    <text x="48" y="242" font-size="18" font-weight="bold">routes/</text>
+    <g font-size="16">
+      <rect x="46" y="256" width="222" height="35" rx="5" fill="#d8e8fa"/>
+      <text x="58" y="279">1 · orders.js</text>
+      <text x="58" y="320">products.js</text>
+      <text x="58" y="352">customers.js</text>
+      <text x="58" y="384">reports.js</text>
+    </g>
+    <text x="48" y="433" font-size="13">Mounted at /api</text>
+    <text x="370" y="242" font-size="18" font-weight="bold">lib/</text>
+    <g font-size="15">
+      <g fill="#d8e8fa">
+        <rect x="370" y="258" width="252" height="39" rx="5"/>
+        <rect x="638" y="258" width="258" height="39" rx="5"/>
+        <rect x="370" y="311" width="252" height="39" rx="5"/>
+        <rect x="638" y="311" width="258" height="39" rx="5"/>
+        <rect x="370" y="364" width="252" height="39" rx="5"/>
+        <rect x="638" y="364" width="258" height="39" rx="5"/>
+        <rect x="370" y="417" width="252" height="39" rx="5"/>
+        <rect x="638" y="523" width="258" height="39" rx="5"/>
+      </g>
+      <rect x="370" y="470" width="252" height="39" rx="5" fill="#f9d9a6" stroke="#ad7224"/>
+      <text x="382" y="283">2 · inventory.js</text>
+      <text x="650" y="283">3 · pricing.js</text>
+      <text x="382" y="336">4 · coupons.js</text>
+      <text x="650" y="336">5 · tax.js</text>
+      <text x="382" y="389">6 · ledger.js</text>
+      <text x="650" y="389">7 · orders.js</text>
+      <text x="382" y="442">8 · store.js</text>
+      <text x="650" y="442">dates.js</text>
+      <text x="382" y="495" font-weight="bold">invoice.js</text>
+      <text x="650" y="495">reports.js</text>
+      <text x="650" y="548">Write database</text>
+    </g>
+    <g stroke="#45617b" stroke-width="1.7" fill="none" marker-end="url(#arrow)">
+      <path d="M622 542H638"/>
+      <path d="M354 298H362V277H370"/>
+      <path d="M622 331H638"/>
+    </g>
+    <g font-size="15">
+      <rect x="32" y="492" width="250" height="121" rx="9" fill="#fff" stroke="#9aafc1"/>
+      <text x="48" y="518" font-weight="bold">Legend</text>
+      <rect x="48" y="533" width="18" height="15" rx="3" fill="#d8e8fa"/>
+      <text x="75" y="546">Order flow</text>
+      <rect x="48" y="555" width="18" height="15" rx="3" fill="#f9d9a6"/>
+      <text x="75" y="568">Ticket module</text>
+      <path d="M48 590H66" stroke="#45617b" stroke-width="2" marker-end="url(#arrow)"/>
+      <text x="75" y="595">Connection</text>
+    </g>
+    <rect x="32" y="644" width="1136" height="126" rx="10" fill="#fff" stroke="#9aafc1"/>
+    <text x="48" y="671" font-size="18" font-weight="bold">Order placement sequence</text>
+    <g font-size="15">
+      <text x="48" y="697">1. POST /api/orders → 2. Find and check stock → 3. Compute totals → 4. Validate and calculate coupon</text>
+      <text x="48" y="722">5. Resolve GST per line → 6. Charge Khata if selected, then deduct stock → 7. Add order → 8. Audit and save</text>
+      <text x="48" y="747">Invoice view: GET /orders/:id/invoice → store.read() → orders.get() → invoice.render()</text>
+    </g>
+    <g font-size="14">
+      <text x="958" y="255">store.read() / write()</text>
+      <text x="958" y="279">via store.js</text>
+      <text x="958" y="326">Invoice is served</text>
+      <text x="958" y="348">directly by server.js.</text>
+      <text x="958" y="370">Reports also call</text>
+      <text x="958" y="392">invoice calculations.</text>
+    </g>
+  </g>
+</svg>
