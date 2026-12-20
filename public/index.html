@@ -13,7 +13,7 @@
         <div class="brand-logo">SL</div>
         <div>
           <div class="brand-title">
-            ShopLedger <span class="version-pill">v1.0.0</span>
+            ShopLedger <span class="version-pill">v1.1.0</span>
           </div>
           <div class="brand-sub" id="shop-subtitle">Corner Shop Kirana &amp; Wholesale &middot; Sadashiv Peth, Pune</div>
         </div>
@@ -69,6 +69,7 @@
       </a>
       <a href="#manage" id="tab-manage" class="tab-link">Manage &amp; Stock</a>
       <a href="#analytics" id="tab-analytics" class="tab-link">Analytics</a>
+      <a href="#agent" id="tab-agent" class="tab-link">Agent ✦ <span class="tab-badge" id="badge-notifications" style="display:none">0</span></a>
     </nav>
 
     <!-- TAB 1: NEW ORDER (POS) -->
@@ -511,6 +512,46 @@
         <div class="panel-header"><div><h2 class="panel-title">Business Analytics</h2><p class="panel-desc">Sales, GST by slab, top products, profit estimate (revenue − purchases − expenses − returns)</p></div>
         <button type="button" class="btn btn-ghost btn-sm" id="btn-refresh-analytics">Refresh</button></div>
         <div id="analytics-body" class="drawer-body">Loading…</div>
+      </div>
+    </section>
+
+    <!-- TAB 7: AGENT -->
+    <section id="view-agent" class="tab-view" style="display:none">
+      <div class="khata-layout">
+        <div class="panel">
+          <div class="panel-header"><div><h2 class="panel-title">Shop Agent</h2>
+            <p class="panel-desc">Ask in plain words — the agent runs registered skills against live shop data. Actions that change data ask for confirmation first.</p></div></div>
+          <div class="drawer-body">
+            <div class="promo-chips" id="agent-chips" style="margin-bottom:12px">
+              <span class="promo-chip" data-msg="today sales">Today's sales?</span>
+              <span class="promo-chip" data-msg="who owes khata?">Who owes Khata?</span>
+              <span class="promo-chip" data-msg="low stock">Low stock?</span>
+              <span class="promo-chip" data-msg="reorder suggestions">What to reorder?</span>
+              <span class="promo-chip" data-msg="GST mismatch">GST mismatches?</span>
+              <span class="promo-chip" data-msg="daily closing">Daily closing</span>
+              <span class="promo-chip" data-msg="top products">Top products</span>
+            </div>
+            <div id="agent-log" style="max-height:420px;overflow-y:auto;margin-bottom:12px">
+              <div class="settlement-card"><div class="settlement-card-top"><span>Agent</span></div>
+              <div class="settlement-card-sub">Namaste! Ask me about sales, Khata dues, stock, GST, statements or day closing.</div></div>
+            </div>
+            <div id="agent-confirm-box"></div>
+            <div class="form-row">
+              <div class="form-group" style="flex:3"><input id="agent-input" type="text" placeholder='e.g. "statement of Meera" or "expense 500 rent"'></div>
+              <div class="form-group"><button type="button" class="btn btn-primary btn-block" id="btn-agent-send">Ask Agent</button></div>
+            </div>
+            <hr class="divider">
+            <h3 class="sub-heading">Available Skills</h3>
+            <div id="agent-skills"></div>
+          </div>
+        </div>
+
+        <aside class="panel">
+          <div class="panel-header"><div><h2 class="panel-title">Automation Alerts</h2>
+            <p class="panel-desc">Rules check low stock, Khata limits, GST mismatches &amp; pending orders.</p></div>
+            <button type="button" class="btn btn-ghost btn-sm" id="btn-run-automations">Run Checks</button></div>
+          <div class="drawer-body"><div id="notifications-list" class="settlements-feed">No checks run yet.</div></div>
+        </aside>
       </div>
     </section>
   </main>

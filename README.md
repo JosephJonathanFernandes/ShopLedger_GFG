@@ -43,6 +43,26 @@ Set `SHOPLEDGER_ADMIN_KEY` to enable admin export/backup/reset:
   list, and estimated profit (revenue − purchases − expenses − returns).
   Dashboard summary at `GET /api/reports/dashboard`; health at `/api/health`.
 
+## Agent & Automations (v1.1.0)
+
+A local agent (no external API key / LLM required) answers plain-language
+questions by running registered **skills** against live data, in the **Agent**
+tab or over HTTP:
+
+- `GET /api/agent/skills` — skill registry (read-only vs mutating)
+- `POST /api/agent/chat` `{message}` — e.g. *"today sales"*, *"who owes khata?"*,
+  *"low stock"*, *"GST mismatch"*, *"statement of Meera"*, *"daily closing"*
+- `POST /api/agent/run` `{skill, args, confirm}` — call a skill directly.
+  Mutating skills (`record_expense`, `adjust_stock`, `record_purchase`)
+  require `confirm:true`; without it you get a `needsConfirmation` preview.
+
+**Automations** (`lib/automations.js`) raise notifications for low/out-of-stock,
+Khata near credit limit, GST mismatches and pending orders:
+`GET /api/automations`, `POST /api/automations/run`. Set
+`AGENT_SCHEDULE_MS=900000` to run them on a timer in the server process.
+
+All agent runs are audit-logged (`GET /api/agent/log`).
+
 ## Layout
 
 `server.js` mounts routers (`routes/`) over pure logic in `lib/`

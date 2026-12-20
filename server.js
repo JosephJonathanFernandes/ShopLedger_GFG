@@ -12,6 +12,7 @@ var orderRoutes = require('./routes/orders');
 var customerRoutes = require('./routes/customers');
 var reportRoutes = require('./routes/reports');
 var manageRoutes = require('./routes/manage');
+var agentRoutes = require('./routes/agent');
 
 var app = express();
 app.disable('x-powered-by');
@@ -41,6 +42,7 @@ app.use('/api', orderRoutes);
 app.use('/api', customerRoutes);
 app.use('/api', reportRoutes);
 app.use('/api', manageRoutes);
+app.use('/api', agentRoutes);
 
 // Printable HTML invoice view for the accountant
 app.get('/orders/:id/invoice', function (req, res) {
@@ -55,6 +57,23 @@ app.use(function (err, req, res, next) {
   console.error(err && err.stack || err);
   res.status(500).json({ error: 'Internal server error' });
 });
+
+// Optional automation scheduler: AGENT_SCHEDULE_MS=900000 runs alert rules periodically.
+var scheduleMs = parseInt(process.env.AGENT_SCHEDULE_MS || '0', 10);
+if (scheduleMs > 0) {
+  var automations = require('./lib/automations');
+  var timer = setInterval(function () {
+    try {
+      var db = store.read();
+      var created = automations.run(db).created;
+      if (created.length) {
+        store.appendAudit(db, 'AUTOMATIONS_SCHEDULED', created.length + ' new notification(s)');
+        store.write(db);
+      }
+    } catch (e) { console.error('Automation run failed:', e && e.message); }
+  }, scheduleMs);
+  if (timer.unref) timer.unref();
+}
 
 if (require.main === module) {
   app.listen(config.port, function () {

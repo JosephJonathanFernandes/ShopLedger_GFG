@@ -449,7 +449,7 @@ function loadGstReconciliation() {
 }
 
 function showTab(which) {
-  var tabs = ['new', 'orders', 'khata', 'audit', 'manage', 'analytics'];
+  var tabs = ['new', 'orders', 'khata', 'audit', 'manage', 'analytics', 'agent'];
   for (var i = 0; i < tabs.length; i++) {
     var t = tabs[i];
     document.getElementById('view-' + t).style.display = (t === which) ? '' : 'none';
@@ -463,6 +463,76 @@ function showTab(which) {
   }
   if (which === 'manage') { loadManage(); }
   if (which === 'analytics') { loadAnalytics(); }
+  if (which === 'agent') { loadAgentPanel(); }
+}
+
+var pendingAgentAction = null;
+
+function agentBubble(who, text) {
+  var log = document.getElementById('agent-log');
+  var div = document.createElement('div');
+  div.className = 'settlement-card';
+  div.innerHTML = '<div class="settlement-card-top"><span>' + who + '</span></div><div class="settlement-card-sub" style="white-space:pre-line">' +
+    String(text).replace(/</g, '&lt;') + '</div>';
+  log.appendChild(div);
+  log.scrollTop = log.scrollHeight;
+}
+
+function loadAgentPanel() {
+  get('/api/agent/skills', function (d) {
+    if (!d || !d.skills) return;
+    document.getElementById('agent-skills').innerHTML = d.skills.map(function (s) {
+      return '<div class="cart-mini-item"><span><strong>' + s.name + '</strong> — ' + s.description + '</span>' +
+        (s.mutating ? '<span class="gst-badge">CONFIRM</span>' : '<span class="gst-badge">READ</span>') + '</div>';
+    }).join('');
+  });
+  loadNotifications();
+}
+
+function loadNotifications() {
+  get('/api/automations', function (d) {
+    if (!d) return;
+    var list = d.notifications || [];
+    var unread = list.filter(function (n) { return !n.read; }).length;
+    var badge = document.getElementById('badge-notifications');
+    badge.style.display = unread ? '' : 'none';
+    badge.textContent = unread;
+    document.getElementById('notifications-list').innerHTML = list.length
+      ? list.slice(0, 20).map(function (n) {
+          return '<div class="settlement-card"><div class="settlement-card-top"><span>' + n.title + '</span><span>' + n.severity + '</span></div>' +
+            '<div class="settlement-card-sub">' + n.detail + ' · ' + n.date + '</div></div>';
+        }).join('')
+      : '<div class="prod-cat">No alerts. Press "Run Checks".</div>';
+  });
+}
+
+function sendAgentMessage(message) {
+  if (!message) return;
+  agentBubble('You', message);
+  document.getElementById('agent-confirm-box').innerHTML = '';
+  post('/api/agent/chat', { message: message }, function (status, res) {
+    if (!res) { agentBubble('Agent', 'No response from agent.'); return; }
+    agentBubble('Agent' + (res.skill ? ' · ' + res.skill : ''), res.text || res.error || 'Done.');
+    if (res.needsConfirmation && res.skill) {
+      pendingAgentAction = { skill: res.skill, args: res.args || {}, message: message };
+      document.getElementById('agent-confirm-box').innerHTML =
+        '<button type="button" class="btn btn-primary btn-block" id="btn-agent-confirm">✓ Confirm &amp; Run</button>' +
+        '<button type="button" class="btn btn-ghost btn-block" id="btn-agent-cancel">Cancel</button>';
+      document.getElementById('btn-agent-confirm').onclick = function () {
+        post('/api/agent/chat', { message: message, skill: pendingAgentAction.skill, args: pendingAgentAction.args, confirm: true }, function (s2, r2) {
+          agentBubble('Agent', (r2 && r2.text) || 'Failed.');
+          document.getElementById('agent-confirm-box').innerHTML = '';
+          pendingAgentAction = null;
+          refreshAll(); loadNotifications();
+        });
+      };
+      document.getElementById('btn-agent-cancel').onclick = function () {
+        document.getElementById('agent-confirm-box').innerHTML = '';
+        pendingAgentAction = null;
+        agentBubble('Agent', 'Cancelled — nothing was changed.');
+      };
+    }
+  });
 }
 
 function manageMsg(ok, text) {
@@ -531,6 +601,24 @@ document.getElementById('tab-khata').onclick = function () { showTab('khata'); r
 document.getElementById('tab-audit').onclick = function () { showTab('audit'); return false; };
 document.getElementById('tab-manage').onclick = function () { showTab('manage'); return false; };
 document.getElementById('tab-analytics').onclick = function () { showTab('analytics'); return false; };
+document.getElementById('tab-agent').onclick = function () { showTab('agent'); return false; };
+document.getElementById('btn-agent-send').onclick = function () {
+  var input = document.getElementById('agent-input');
+  sendAgentMessage(input.value.trim()); input.value = ''; input.focus();
+};
+document.getElementById('agent-input').addEventListener('keydown', function (e) {
+  if (e.key === 'Enter') document.getElementById('btn-agent-send').click();
+});
+var agentChips = document.querySelectorAll('#agent-chips .promo-chip');
+for (var aIdx = 0; aIdx < agentChips.length; aIdx++) {
+  agentChips[aIdx].onclick = function () { sendAgentMessage(this.getAttribute('data-msg')); };
+}
+document.getElementById('btn-run-automations').onclick = function () {
+  post('/api/automations/run', {}, function (s, r) {
+    agentBubble('Automations', r && r.created ? (r.created.length + ' new alert(s) raised.') : 'Checks complete.');
+    loadNotifications();
+  });
+};
 document.getElementById('btn-refresh-analytics').onclick = loadAnalytics;
 document.addEventListener('keydown', function (e) {
   if (e.key === '/' && document.activeElement.tagName !== 'INPUT' && document.activeElement.tagName !== 'SELECT') { e.preventDefault(); document.getElementById('pos-search').focus(); }
