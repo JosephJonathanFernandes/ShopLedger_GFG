@@ -27,6 +27,8 @@ router.get('/products', function (req, res) {
       stock: p.stock,
       reserved: p.reserved || 0,
       sellable: inventory.getSellableStock(p),
+      expiryDate: p.expiryDate || '',
+      daysToExpiry: inventory.daysToExpiry(p),
       reorderLevel: p.reorderLevel || 10
     };
   });
@@ -47,6 +49,11 @@ router.get('/products', function (req, res) {
   }
 
   res.json(list);
+});
+
+router.get('/categories', function (req, res) {
+  var db = store.read();
+  res.json(inventory.categories(db.products || []));
 });
 
 router.get('/coupons', function (req, res) {

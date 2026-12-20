@@ -84,6 +84,24 @@ All agent runs are audit-logged (`GET /api/agent/log`).
 - **Agent skills** `khata_reminder` (drafts, never sends) and `purchase_order`.
 - **PWA** — `manifest.webmanifest` + app-shell service worker (`public/sw.js`).
 
+## v1.3 additions
+
+- **Optional PIN auth** — set `SHOPLEDGER_PIN`; mutating API calls then require
+  the `x-shop-pin` header (topbar PIN field in the UI). Unset = unchanged behavior.
+- **Loyalty points** — 1 pt earned per ₹100 billed, 1 pt = ₹1 off at checkout
+  (`redeemPoints` in order/preview payloads); cancel/restore refund & re-apply
+  correctly. Agent skill: `customer_points`.
+- **Expiry tracking** — product `expiryDate`, POS/catalogue warnings, automation
+  alerts (`expiry_soon`), agent skill `expiry_report`.
+- **Price history** — every price change is recorded
+  (`GET /api/products/:id/price-history`).
+- **Dynamic categories** — POS pills built from live product categories
+  (`GET /api/categories`) instead of a hardcoded list.
+- **Shop settings panel** (Manage) incl. UPI ID — invoices/receipts render a
+  `upi://pay` link for the bill total when set.
+- **Bulk stock adjust** — `POST /api/products/bulk-adjust` (all-or-nothing).
+- **Copy Bill** button in order history (clipboard bill summary).
+
 ## Layout
 
 `server.js` mounts routers (`routes/`) over pure logic in `lib/`

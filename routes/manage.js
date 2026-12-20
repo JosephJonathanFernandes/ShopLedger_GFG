@@ -37,6 +37,31 @@ router.post('/products/:id/stock-adjust', function (req, res) {
   res.json(r.product);
 });
 
+router.get('/products/:id/price-history', function (req, res) {
+  var db = store.read();
+  res.json((db.priceHistory || []).filter(function (h) { return String(h.productId) === String(req.params.id); }));
+});
+
+// Bulk stock adjustment: {items:[{id, delta}, ...]} — all-or-nothing.
+router.post('/products/bulk-adjust', function (req, res) {
+  var db = store.read();
+  var items = ((req.body || {}).items || []);
+  if (!items.length) return res.status(400).json({ error: 'items array is required' });
+  // validate first
+  for (var i = 0; i < items.length; i++) {
+    var p = inventory.find(db.products, items[i].id);
+    if (!p) return res.status(400).json({ error: 'Unknown product ID ' + items[i].id });
+    if (Number(p.stock || 0) + Number(items[i].delta || 0) < 0) {
+      return res.status(400).json({ error: 'Stock would go negative for ' + p.name });
+    }
+  }
+  var updated = items.map(function (it) {
+    return inventory.adjust(db.products, it.id, parseInt(it.delta, 10) || 0).product;
+  });
+  audit(db, 'STOCK_BULK_ADJUSTED', items.length + ' product(s) adjusted');
+  res.json(updated);
+});
+
 // --- Purchases (inward stock) ---
 router.get('/purchases', function (req, res) {
   var db = store.read();
@@ -160,7 +185,7 @@ router.get('/settings', function (req, res) {
 });
 router.put('/settings', function (req, res) {
   var db = store.read();
-  var allowed = ['name', 'tagline', 'address', 'phone', 'gstin', 'stateCode'];
+  var allowed = ['name', 'tagline', 'address', 'phone', 'gstin', 'stateCode', 'upiId'];
   allowed.forEach(function (k) { if (req.body && req.body[k] != null) { db.settings[k] = String(req.body[k]); config.shop[k] = String(req.body[k]); } });
   audit(db, 'SETTINGS_UPDATED', 'Shop settings updated');
   res.json({ shop: Object.assign({}, config.shop, db.settings) });

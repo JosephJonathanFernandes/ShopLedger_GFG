@@ -82,7 +82,14 @@ router.post('/pricing/preview', function (req, res) {
   var sub = pricing.subtotal(resolved);
   var code = coupons.normalizeCode(body.coupon);
   var couponStatus = coupons.validate(code, sub, db);
-  var totals = pricing.computeTotals(resolved, couponStatus.valid ? code : '', db);
+  var redeem = 0;
+  if (body.redeemPoints && customer) {
+    var bal = Math.floor(Number(customer.pointsBalance || 0));
+    redeem = Math.min(Math.max(0, Math.floor(Number(body.redeemPoints))), bal, Math.floor(sub));
+  } else if (body.redeemPoints && !customer) {
+    couponStatus = { valid: false, error: 'Select a customer account to redeem points' };
+  }
+  var totals = pricing.computeTotals(resolved, couponStatus.valid ? code : '', db, redeem);
 
   res.json({
     totals: totals,

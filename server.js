@@ -32,6 +32,7 @@ app.use(function (req, res, next) {
   next();
 });
 app.use(bodyParser.json({ limit: '1mb' }));
+app.use(require('./lib/auth').middleware);
 app.use(express.static(path.join(__dirname, 'public')));
 
 app.get('/health', function (req, res) { res.json({ ok: true, version: require('./package.json').version }); });

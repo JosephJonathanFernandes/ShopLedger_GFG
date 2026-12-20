@@ -16,10 +16,17 @@ function get(url, cb) {
   x.send();
 }
 
+function withPin(x) {
+  var pin = null;
+  try { pin = sessionStorage.getItem('shopledger-pin'); } catch (e) {}
+  if (pin) x.setRequestHeader('x-shop-pin', pin);
+}
+
 function post(url, data, cb) {
   var x = new XMLHttpRequest();
   x.open('POST', url);
   x.setRequestHeader('Content-Type', 'application/json');
+  withPin(x);
   x.onload = function () {
     var parsed = {};
     try {
@@ -27,6 +34,19 @@ function post(url, data, cb) {
     } catch (e) {
       parsed = { error: x.responseText || 'Request failed' };
     }
+    cb(x.status, parsed);
+  };
+  x.send(JSON.stringify(data));
+}
+
+function put(url, data, cb) {
+  var x = new XMLHttpRequest();
+  x.open('PUT', url);
+  x.setRequestHeader('Content-Type', 'application/json');
+  withPin(x);
+  x.onload = function () {
+    var parsed = {};
+    try { parsed = JSON.parse(x.responseText); } catch (e) { parsed = { error: x.responseText || 'Request failed' }; }
     cb(x.status, parsed);
   };
   x.send(JSON.stringify(data));
@@ -102,6 +122,9 @@ function renderCatalogTable() {
     }
 
     var reservedNote = p.reserved ? '<div class="prod-cat">Physical: ' + p.stock + ' · Reserved: ' + p.reserved + '</div>' : '';
+    if (p.daysToExpiry != null && p.daysToExpiry <= 30) {
+      reservedNote += '<div class="prod-cat" style="color:' + (p.daysToExpiry < 0 ? '#b91c1c' : '#b45309') + ';font-weight:700">Expiry: ' + (p.daysToExpiry < 0 ? 'EXPIRED ' + Math.abs(p.daysToExpiry) + 'd ago' : p.daysToExpiry + 'd left') + '</div>';
+    }
     var curQty = cartQuantities[p.id] || 0;
 
     html += '<tr>' +
@@ -196,7 +219,7 @@ function updateCartPreview() {
   listEl.innerHTML = miniHtml;
 
   var custSel = document.getElementById('customer-select');
-  post('/api/pricing/preview', { items: items, coupon: couponCode, customerId: custSel && custSel.value ? Number(custSel.value) : null }, function (status, res) {
+  post('/api/pricing/preview', { items: items, coupon: couponCode, redeemPoints: Number(document.getElementById('redeem-points').value || 0), customerId: custSel && custSel.value ? Number(custSel.value) : null }, function (status, res) {
     if (!res || !res.totals) return;
     var t = res.totals;
     document.getElementById('preview-subtotal').textContent = fmtMoney(t.subtotal);
@@ -226,10 +249,24 @@ function updateCartPreview() {
   });
 }
 
+function buildCategoryPills() {
+  var seen = {};
+  var cats = [];
+  allProducts.forEach(function (p) { if (!seen[p.category]) { seen[p.category] = 1; cats.push(p.category); } });
+  cats.sort();
+  var html = '<button type="button" class="cat-pill' + (activeCategory === 'all' ? ' active' : '') + '" data-cat="all">All Items</button>';
+  cats.forEach(function (c) {
+    html += '<button type="button" class="cat-pill' + (activeCategory === c ? ' active' : '') + '" data-cat="' + c.replace(/"/g, '&quot;') + '">' + c + '</button>';
+  });
+  document.getElementById('pos-categories').innerHTML = html;
+  bindCategoryPills();
+}
+
 function loadProducts() {
   get('/api/products', function (data) {
     if (!data) return;
     allProducts = data;
+    buildCategoryPills();
     renderCatalogTable();
     renderInventoryAuditTable();
   });
@@ -248,7 +285,7 @@ function loadCustomersDropdown() {
 
     for (var i = 0; i < customersList.length; i++) {
       var c = customersList[i];
-      posOpts += '<option value="' + c.id + '">' + c.name + ' (' + c.type + ' · Due: ' + fmtMoney(c.balance) + ')</option>';
+      posOpts += '<option value="' + c.id + '">' + c.name + ' (' + c.type + ' · Due: ' + fmtMoney(c.balance) + ' · ' + (c.pointsBalance || 0) + ' pts)</option>';
       settleOpts += '<option value="' + c.id + '">' + c.name + ' (Due: ' + fmtMoney(c.balance) + ')</option>';
     }
 
@@ -272,6 +309,7 @@ function loadOrders() {
 
   get('/api/orders' + qs, function (data) {
     if (!data) return;
+    window._ordersCache = data;
     var html = '';
     for (var i = 0; i < data.length; i++) {
       var o = data[i];
@@ -301,6 +339,7 @@ function loadOrders() {
         '<td class="r" style="white-space:nowrap">' +
         '<a class="btn-link" href="/orders/' + o.id + '/invoice" target="_blank">Invoice &nearr;</a>' +
         ' <a class="btn-link" href="/orders/' + o.id + '/receipt" target="_blank">Receipt</a>' +
+        ' <button type="button" class="btn btn-ghost btn-sm" onclick="copyBill(' + o.id + ')">Copy Bill</button>' +
         cancelBtn +
         '</td>' +
         '</tr>';
@@ -313,6 +352,21 @@ function loadOrders() {
     document.querySelector('#orders tbody').innerHTML = html;
   });
 }
+
+window.copyBill = function (orderId) {
+  var o = (window._ordersCache || []).filter(function (x) { return String(x.id) === String(orderId); })[0];
+  var msgEl = document.getElementById('orders-action-msg');
+  if (!o) return;
+  var lines = ['Bill #' + o.id + ' (' + o.date + ') — ' + (o.customer || 'Walk-in')];
+  (o.items || []).forEach(function (it) { lines.push(it.qty + ' x ' + it.name + ' = ' + fmtMoney(Number(it.qty) * Number(it.price))); });
+  lines.push('Subtotal ' + fmtMoney(o.subtotal) + (o.discount ? ' | Discount -' + fmtMoney(o.discount) : '') + ' | GST ' + fmtMoney(o.tax));
+  lines.push('TOTAL ' + fmtMoney(o.total));
+  var text = lines.join('\n');
+  function done() { msgEl.className = 'ok'; msgEl.textContent = 'Bill #' + o.id + ' copied to clipboard.'; }
+  if (navigator.clipboard && navigator.clipboard.writeText) {
+    navigator.clipboard.writeText(text).then(done, function () { msgEl.className = 'err'; msgEl.textContent = text; });
+  } else { msgEl.className = 'err'; msgEl.textContent = text; }
+};
 
 window.repeatOrder = function (orderId) {
   var msgEl = document.getElementById('orders-action-msg');
@@ -670,17 +724,20 @@ document.getElementById('pos-search').oninput = function () {
   renderCatalogTable();
 };
 
-var catButtons = document.querySelectorAll('#pos-categories .cat-pill');
-for (var cIdx = 0; cIdx < catButtons.length; cIdx++) {
-  catButtons[cIdx].onclick = function () {
-    activeCategory = this.getAttribute('data-cat');
-    for (var j = 0; j < catButtons.length; j++) {
-      catButtons[j].className = 'cat-pill';
-    }
-    this.className = 'cat-pill active';
-    renderCatalogTable();
-  };
+function bindCategoryPills() {
+  var catButtons = document.querySelectorAll('#pos-categories .cat-pill');
+  for (var cIdx = 0; cIdx < catButtons.length; cIdx++) {
+    catButtons[cIdx].onclick = function () {
+      activeCategory = this.getAttribute('data-cat');
+      for (var j = 0; j < catButtons.length; j++) {
+        catButtons[j].className = 'cat-pill';
+      }
+      this.className = 'cat-pill active';
+      renderCatalogTable();
+    };
+  }
 }
+bindCategoryPills();
 
 var promoChips = document.querySelectorAll('#promo-chips .promo-chip');
 for (var pIdx = 0; pIdx < promoChips.length; pIdx++) {
@@ -702,7 +759,11 @@ document.getElementById('customer-select').onchange = function () {
   } else {
     walkinGroup.style.display = '';
   }
+  var cust = customersList.filter(function (c) { return String(c.id) === String(val); })[0];
+  document.getElementById('cust-points').textContent = cust ? ((cust.pointsBalance || 0) + ' pts') : 'Walk-in';
+  updateCartPreview();
 };
+document.getElementById('redeem-points').onchange = function () { updateCartPreview(); };
 
 document.getElementById('clear-cart').onclick = function () {
   cartQuantities = {};
@@ -734,6 +795,7 @@ document.getElementById('place').onclick = function () {
     status: document.getElementById('order-status').value,
     coupon: document.getElementById('coupon').value,
     amountReceived: document.getElementById('amount-received').value || null,
+    redeemPoints: Number(document.getElementById('redeem-points').value || 0),
     notes: document.getElementById('order-notes').value
   };
 
@@ -800,6 +862,8 @@ document.getElementById('btn-add-product').onclick = function () {
     unit: document.getElementById('np-unit').value, price: document.getElementById('np-price').value,
     costPrice: document.getElementById('np-cost').value || null, stock: document.getElementById('np-stock').value,
     wholesalePrice: document.getElementById('np-wholesale').value || null, barcode: document.getElementById('np-barcode').value || '',
+    mrp: document.getElementById('np-mrp').value || null,
+    expiryDate: (function () { var v = document.getElementById('np-expiry').value; if (!v) return ''; var p = v.split('-'); return p[2] + '/' + p[1] + '/' + p[0]; })(),
     reorderLevel: document.getElementById('np-reorder').value
   }, function (s, r) { manageMsg(s < 300, s < 300 ? 'Product added: ' + r.name : (r.error || 'Failed')); if (s < 300) refreshAll(); });
 };
@@ -841,15 +905,11 @@ document.getElementById('btn-add-coupon').onclick = function () {
   post('/api/coupons', payload, function (s, r) {
     if (s === 201) { manageMsg(true, 'Coupon created: ' + code); loadManage(); return; }
     // Already exists in DB -> update it via PUT
-    var x = new XMLHttpRequest();
-    x.open('PUT', '/api/coupons/' + encodeURIComponent(code));
-    x.setRequestHeader('Content-Type', 'application/json');
-    x.onload = function () {
-      var ok = x.status < 300;
+    put('/api/coupons/' + encodeURIComponent(code), payload, function (s2) {
+      var ok = s2 < 300;
       manageMsg(ok, ok ? 'Coupon updated: ' + code : 'Coupon update failed (config coupons are edited in config.js)');
       if (ok) loadManage();
-    };
-    x.send(JSON.stringify(payload));
+    });
   });
 };
 
@@ -877,6 +937,38 @@ document.getElementById('btn-day-close').onclick = function () {
 
 window.markNotificationRead = function (id) {
   post('/api/automations/' + id + '/read', {}, function () { loadNotifications(); });
+};
+
+// Shop PIN (sent as x-shop-pin header on mutating calls when set server-side)
+try {
+  var savedPin = sessionStorage.getItem('shopledger-pin');
+  if (savedPin) document.getElementById('shop-pin').value = savedPin;
+} catch (e) {}
+document.getElementById('btn-save-pin').onclick = function () {
+  var v = document.getElementById('shop-pin').value;
+  try { if (v) sessionStorage.setItem('shopledger-pin', v); else sessionStorage.removeItem('shopledger-pin'); } catch (e) {}
+  this.textContent = v ? 'PIN Saved ✓' : 'Unlock';
+};
+
+// Shop settings (Manage tab)
+get('/api/settings', function (d) {
+  if (!d || !d.shop) return;
+  var s = d.shop;
+  if (document.getElementById('set-name')) document.getElementById('set-name').value = s.name || '';
+  if (document.getElementById('set-phone')) document.getElementById('set-phone').value = s.phone || '';
+  if (document.getElementById('set-gstin')) document.getElementById('set-gstin').value = s.gstin || '';
+  if (document.getElementById('set-address')) document.getElementById('set-address').value = s.address || '';
+  if (document.getElementById('set-upi')) document.getElementById('set-upi').value = s.upiId || '';
+});
+document.getElementById('btn-save-settings').onclick = function () {
+  put('/api/settings', {
+    name: document.getElementById('set-name').value, phone: document.getElementById('set-phone').value,
+    gstin: document.getElementById('set-gstin').value, address: document.getElementById('set-address').value,
+    upiId: document.getElementById('set-upi').value
+  }, function (s, r) {
+    manageMsg(s < 300, s < 300 ? 'Shop settings saved (invoices/receipts updated).' : ((r && r.error) || 'Settings failed'));
+    loadDashboardSummary();
+  });
 };
 
 // PWA service worker (progressive enhancement)

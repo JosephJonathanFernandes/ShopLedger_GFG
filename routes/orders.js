@@ -55,7 +55,18 @@ function createOrder(db, body) {
     if (!checkCoupon.valid) return { status: 400, error: checkCoupon.error };
   }
 
-  var totals = pricing.computeTotals(items, rawCoupon, db);
+  // Loyalty redemption: 1 point = Rs.1 off (capped at balance and subtotal).
+  var redeemPoints = Math.max(0, Math.floor(Number(body.redeemPoints || 0)));
+  var pointsDiscount = 0;
+  if (redeemPoints > 0) {
+    if (!customer) return { status: 400, error: 'Select a customer account to redeem points' };
+    var balance = Math.floor(Number(customer.pointsBalance || 0));
+    if (redeemPoints > balance) return { status: 400, error: 'Insufficient points: balance is ' + balance + ', requested ' + redeemPoints };
+    redeemPoints = Math.min(redeemPoints, Math.floor(sub));
+    pointsDiscount = redeemPoints;
+  }
+
+  var totals = pricing.computeTotals(items, rawCoupon, db, pointsDiscount);
   var paymentMode = (body.paymentMode || 'cash').toLowerCase();
   if (['cash', 'upi', 'card', 'khata', 'neft'].indexOf(paymentMode) === -1) {
     return { status: 400, error: 'Unsupported payment mode: ' + paymentMode };
@@ -78,6 +89,11 @@ function createOrder(db, body) {
     if (!khataRes.ok) return { status: 409, error: khataRes.error };
   }
 
+  // Points are only spent/earned once the order is committed.
+  var pointsEarned = customer ? ledger.pointsForAmount(totals.total) : 0;
+  if (customer && redeemPoints) ledger.adjustPoints(db, customerId, -redeemPoints);
+  if (customer && pointsEarned) ledger.adjustPoints(db, customerId, pointsEarned);
+
   inventory.reserve(db.products, items);
 
   var order = orders.add(db, {
@@ -96,7 +112,10 @@ function createOrder(db, body) {
     total: totals.total,
     amountReceived: body.amountReceived,
     notes: body.notes || '',
-    phone: body.phone || (customer ? customer.phone : '')
+    phone: body.phone || (customer ? customer.phone : ''),
+    pointsEarned: pointsEarned,
+    pointsRedeemed: redeemPoints,
+    pointsDiscount: pointsDiscount
   });
 
   return { status: 201, order: order };
