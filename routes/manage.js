@@ -88,6 +88,66 @@ router.post('/orders/:id/return', function (req, res) {
   res.status(201).json(r);
 });
 
+// --- Suppliers & payables ---
+router.get('/suppliers', function (req, res) {
+  var db = store.read();
+  res.json(manage.listSuppliers(db));
+});
+router.post('/suppliers', function (req, res) {
+  var db = store.read();
+  var r = manage.createSupplier(db, req.body || {});
+  if (!r.ok) return res.status(400).json({ error: r.error });
+  audit(db, 'SUPPLIER_CREATED', r.supplier.name);
+  res.status(201).json(r.supplier);
+});
+router.post('/suppliers/:id/payments', function (req, res) {
+  var db = store.read();
+  var r = manage.recordSupplierPayment(db, req.params.id, req.body || {});
+  if (!r.ok) return res.status(400).json({ error: r.error });
+  audit(db, 'SUPPLIER_PAID', r.payment.supplierName + ' Rs.' + r.payment.amount);
+  res.status(201).json(r.payment);
+});
+
+// --- Held bills ---
+router.get('/held-bills', function (req, res) {
+  var db = store.read();
+  res.json(db.heldBills || []);
+});
+router.post('/held-bills', function (req, res) {
+  var db = store.read();
+  var r = manage.createHeldBill(db, req.body || {});
+  if (!r.ok) return res.status(400).json({ error: r.error });
+  audit(db, 'BILL_HELD', 'Held bill #' + r.heldBill.id + ' (' + r.heldBill.items.length + ' items)');
+  res.status(201).json(r.heldBill);
+});
+router.delete('/held-bills/:id', function (req, res) {
+  var db = store.read();
+  var r = manage.deleteHeldBill(db, req.params.id);
+  if (!r.ok) return res.status(404).json({ error: r.error });
+  store.write(db);
+  res.json({ ok: true });
+});
+
+// --- Staff shifts ---
+router.get('/shifts', function (req, res) {
+  var db = store.read();
+  res.json({ current: manage.currentShift(db), shifts: (db.shifts || []).slice().reverse() });
+});
+router.post('/shifts/open', function (req, res) {
+  var db = store.read();
+  var r = manage.openShift(db, req.body || {});
+  if (!r.ok) return res.status(400).json({ error: r.error });
+  audit(db, 'SHIFT_OPENED', 'Shift #' + r.shift.id + ' by ' + r.shift.cashier);
+  res.status(201).json(r.shift);
+});
+router.post('/shifts/close', function (req, res) {
+  var db = store.read();
+  var r = manage.closeShift(db, req.body || {});
+  if (!r.ok) return res.status(400).json({ error: r.error });
+  audit(db, 'SHIFT_CLOSED', 'Shift #' + r.shift.id + ' variance Rs.' + r.shift.variance);
+  res.json(r.shift);
+});
+
 // --- Expenses ---
 router.get('/expenses', function (req, res) {
   var db = store.read();

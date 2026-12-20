@@ -66,7 +66,8 @@ function createOrder(db, body) {
     pointsDiscount = redeemPoints;
   }
 
-  var totals = pricing.computeTotals(items, rawCoupon, db, pointsDiscount);
+  var manualDiscount = Math.round(Math.min(Math.max(0, Number(body.manualDiscount || 0)), Math.max(0, sub - pointsDiscount)) * 100) / 100;
+  var totals = pricing.computeTotals(items, rawCoupon, db, pointsDiscount + manualDiscount);
   var paymentMode = (body.paymentMode || 'cash').toLowerCase();
   if (['cash', 'upi', 'card', 'khata', 'neft'].indexOf(paymentMode) === -1) {
     return { status: 400, error: 'Unsupported payment mode: ' + paymentMode };
@@ -115,7 +116,9 @@ function createOrder(db, body) {
     phone: body.phone || (customer ? customer.phone : ''),
     pointsEarned: pointsEarned,
     pointsRedeemed: redeemPoints,
-    pointsDiscount: pointsDiscount
+    pointsDiscount: pointsDiscount,
+    manualDiscount: manualDiscount,
+    shiftId: (function () { try { var cs = require('../lib/manage').currentShift(db); return cs ? cs.id : null; } catch (e) { return null; } })()
   });
 
   return { status: 201, order: order };

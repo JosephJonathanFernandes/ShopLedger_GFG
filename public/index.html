@@ -15,7 +15,7 @@
         <div class="brand-logo">SL</div>
         <div>
           <div class="brand-title">
-            ShopLedger <span class="version-pill">v1.3.0</span>
+            ShopLedger <span class="version-pill">v1.4.0</span>
           </div>
           <div class="brand-sub" id="shop-subtitle">Corner Shop Kirana &amp; Wholesale &middot; Sadashiv Peth, Pune</div>
         </div>
@@ -215,6 +215,15 @@
               </div>
               <div class="form-group"><label>Selected customer points</label><div id="cust-points" class="field-hint">Walk-in</div></div>
             </div>
+            <div class="form-row">
+              <div class="form-group">
+                <label for="manual-discount">Manual Discount (₹)</label>
+                <input id="manual-discount" type="number" min="0" step="0.01" placeholder="0">
+              </div>
+              <div class="form-group"><label>Park this bill</label>
+                <button type="button" class="btn btn-secondary btn-block" id="btn-hold-bill">Hold Bill</button></div>
+            </div>
+            <div id="held-list" class="settlements-feed"></div>
 
             <button id="place" type="button" class="btn btn-primary btn-block">
               Place Order &amp; Commit Stock
@@ -513,6 +522,36 @@
           </div>
 
           <div class="panel" style="margin-bottom:20px">
+            <div class="panel-header"><div><h2 class="panel-title">Staff Shift &amp; Cash Drawer</h2></div></div>
+            <div class="drawer-body">
+              <div id="shift-info" class="field-hint">Loading shift…</div>
+              <div class="form-row">
+                <div class="form-group"><label for="shift-cashier">Cashier</label><input id="shift-cashier" type="text" placeholder="Name"></div>
+                <div class="form-group"><label for="shift-opening">Opening Cash (₹)</label><input id="shift-opening" type="number" min="0" step="0.01" value="0"></div>
+              </div>
+              <button type="button" class="btn btn-primary btn-block" id="btn-open-shift">Open Shift</button>
+              <div class="form-group"><label for="shift-counted">Counted Cash at Close (₹)</label><input id="shift-counted" type="number" min="0" step="0.01"></div>
+              <button type="button" class="btn btn-secondary btn-block" id="btn-close-shift">Close Shift &amp; Reconcile</button>
+            </div>
+          </div>
+
+          <div class="panel" style="margin-bottom:20px">
+            <div class="panel-header"><div><h2 class="panel-title">Suppliers &amp; Payables</h2></div></div>
+            <div class="drawer-body">
+              <div class="form-group"><label for="sup-name">Supplier Name *</label><input id="sup-name" type="text"></div>
+              <div class="form-row">
+                <div class="form-group"><label for="sup-phone">Phone</label><input id="sup-phone" type="text"></div>
+                <div class="form-group"><label for="sup-gstin">GSTIN</label><input id="sup-gstin" type="text"></div>
+              </div>
+              <button type="button" class="btn btn-primary btn-block" id="btn-add-supplier">Add Supplier</button>
+              <div class="form-group"><label for="sup-pay">Pay Supplier — Amount (₹)</label><input id="sup-pay" type="number" min="0.01" step="0.01"></div>
+              <button type="button" class="btn btn-secondary btn-block" id="btn-pay-supplier">Record Payment (uses selected supplier below)</button>
+              <select id="sup-select"></select>
+              <div id="suppliers-list" class="settlements-feed"></div>
+            </div>
+          </div>
+
+          <div class="panel" style="margin-bottom:20px">
             <div class="panel-header"><div><h2 class="panel-title">Shop Settings</h2><p class="panel-desc">Shown on invoices &amp; receipts</p></div></div>
             <div class="drawer-body">
               <div class="form-group"><label for="set-name">Shop Name</label><input id="set-name" type="text"></div>
@@ -588,6 +627,9 @@
               <span class="promo-chip" data-msg="top products">Top products</span>
               <span class="promo-chip" data-msg="purchase order">Purchase order</span>
               <span class="promo-chip" data-msg="remind Meera about khata balance">Remind Meera</span>
+              <span class="promo-chip" data-msg="supplier dues">Supplier dues</span>
+              <span class="promo-chip" data-msg="shift status">Shift status</span>
+              <span class="promo-chip" data-msg="profit and loss">P&amp;L</span>
             </div>
             <div id="agent-log" style="max-height:420px;overflow-y:auto;margin-bottom:12px">
               <div class="settlement-card"><div class="settlement-card-top"><span>Agent</span></div>

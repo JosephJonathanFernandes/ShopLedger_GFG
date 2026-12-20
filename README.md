@@ -102,6 +102,27 @@ All agent runs are audit-logged (`GET /api/agent/log`).
 - **Bulk stock adjust** — `POST /api/products/bulk-adjust` (all-or-nothing).
 - **Copy Bill** button in order history (clipboard bill summary).
 
+## v1.4 additions
+
+- **Suppliers & payables** — supplier records, purchases linked by
+  `supplierId` (legacy free-text supplier names still aggregate), payments
+  against payables (`GET /api/suppliers`, `POST /api/suppliers/:id/payments`),
+  agent skill `supplier_dues`.
+- **Staff shifts & cash drawer** — open/close shifts with expected-cash and
+  variance reconciliation (`POST /api/shifts/open|close`); orders are stamped
+  with the open shift. Agent skill `shift_status`.
+- **Held bills** — park a cart and recall it later (`/api/held-bills`, POS drawer).
+- **Manual discount** — cashier discount field on POS/preview/checkout,
+  capped at the bill subtotal (stacks with coupon + points tax-correctly).
+- **Returns credit Khata** — returning a Khata-billed order now credits the
+  customer's ledger back (previously only restocked).
+- **P&L report** — `GET /api/reports/pnl` (net sales excl. GST, COGS from
+  `costPrice`, gross margin, expenses, returns, net profit; unknown-cost
+  quantities flagged). Agent skill `pnl`.
+- **Barcode scanner wedge** — fast-typed codes + Enter add the product to the bill.
+- **GSTIN validation** on customer create/update; order search also matches
+  phone numbers and item names.
+
 ## Layout
 
 `server.js` mounts routers (`routes/`) over pure logic in `lib/`

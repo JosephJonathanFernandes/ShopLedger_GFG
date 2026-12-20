@@ -219,7 +219,7 @@ function updateCartPreview() {
   listEl.innerHTML = miniHtml;
 
   var custSel = document.getElementById('customer-select');
-  post('/api/pricing/preview', { items: items, coupon: couponCode, redeemPoints: Number(document.getElementById('redeem-points').value || 0), customerId: custSel && custSel.value ? Number(custSel.value) : null }, function (status, res) {
+  post('/api/pricing/preview', { items: items, coupon: couponCode, redeemPoints: Number(document.getElementById('redeem-points').value || 0), manualDiscount: Number(document.getElementById('manual-discount').value || 0), customerId: custSel && custSel.value ? Number(custSel.value) : null }, function (status, res) {
     if (!res || !res.totals) return;
     var t = res.totals;
     document.getElementById('preview-subtotal').textContent = fmtMoney(t.subtotal);
@@ -621,7 +621,53 @@ function manageMsg(ok, text) {
 }
 function refreshAll() { loadProducts(); loadCustomersDropdown(); loadDashboardSummary(); }
 
+function loadHeldBills() {
+  get('/api/held-bills', function (d) {
+    var el = document.getElementById('held-list');
+    if (!el) return;
+    el.innerHTML = (d || []).map(function (b) {
+      return '<div class="cart-mini-item"><span>Held #' + b.id + ' · ' + b.customer + ' (' + b.items.length + ' items)</span>' +
+        '<button type="button" class="btn btn-ghost btn-sm" onclick="recallBill(' + b.id + ')">Recall</button></div>';
+    }).join('') || '<div class="prod-cat">No held bills.</div>';
+  });
+}
+window._heldCache = [];
+window.recallBill = function (id) {
+  get('/api/held-bills', function (d) {
+    var b = (d || []).filter(function (x) { return String(x.id) === String(id); })[0];
+    if (!b) return;
+    cartQuantities = {};
+    (b.items || []).forEach(function (it) { cartQuantities[it.id] = Number(it.qty || 0); });
+    document.getElementById('customer').value = b.customer || '';
+    document.getElementById('coupon').value = b.coupon || '';
+    document.getElementById('payment-mode').value = b.paymentMode || 'cash';
+    renderCatalogTable(); updateCartPreview();
+    var x = new XMLHttpRequest(); x.open('DELETE', '/api/held-bills/' + id); withPin(x); x.onload = loadHeldBills; x.send();
+  });
+};
+
+function loadShiftsAndSuppliers() {
+  get('/api/shifts', function (d) {
+    var el = document.getElementById('shift-info');
+    if (!el || !d) return;
+    el.textContent = d.current
+      ? ('Shift #' + d.current.id + ' open — ' + d.current.cashier + ' (opening ' + fmtMoney(d.current.openingCash) + ')')
+      : 'No open shift.';
+  });
+  get('/api/suppliers', function (d) {
+    var sel = document.getElementById('sup-select');
+    var list = document.getElementById('suppliers-list');
+    if (sel) sel.innerHTML = (d || []).filter(function (s) { return s.id != null; }).map(function (s) {
+      return '<option value="' + s.id + '">' + s.name + '</option>';
+    }).join('');
+    if (list) list.innerHTML = (d || []).map(function (s) {
+      return '<div class="cart-mini-item"><span>' + s.name + (s.legacy ? ' (from purchases)' : '') + '</span><strong>' + fmtMoney(s.payable) + ' payable</strong></div>';
+    }).join('') || '<div class="prod-cat">No suppliers yet.</div>';
+  });
+}
+
 function loadManage() {
+  loadShiftsAndSuppliers();
   var sel = document.getElementById('pur-product');
   sel.innerHTML = allProducts.map(function (p) { return '<option value="' + p.id + '">' + p.name + ' (' + p.sku + ')</option>'; }).join('');
   get('/api/purchases', function (d) {
@@ -764,6 +810,7 @@ document.getElementById('customer-select').onchange = function () {
   updateCartPreview();
 };
 document.getElementById('redeem-points').onchange = function () { updateCartPreview(); };
+document.getElementById('manual-discount').onchange = function () { updateCartPreview(); };
 
 document.getElementById('clear-cart').onclick = function () {
   cartQuantities = {};
@@ -796,6 +843,7 @@ document.getElementById('place').onclick = function () {
     coupon: document.getElementById('coupon').value,
     amountReceived: document.getElementById('amount-received').value || null,
     redeemPoints: Number(document.getElementById('redeem-points').value || 0),
+    manualDiscount: Number(document.getElementById('manual-discount').value || 0),
     notes: document.getElementById('order-notes').value
   };
 
@@ -970,6 +1018,77 @@ document.getElementById('btn-save-settings').onclick = function () {
     loadDashboardSummary();
   });
 };
+
+document.getElementById('btn-hold-bill').onclick = function () {
+  var items = getSelectedCartItems();
+  var msg = document.getElementById('msg');
+  if (!items.length) { msg.className = 'err'; msg.innerHTML = 'Add items before holding the bill.'; return; }
+  var custId = document.getElementById('customer-select').value;
+  post('/api/held-bills', {
+    items: items, customerId: custId ? Number(custId) : null,
+    customer: document.getElementById('customer').value || 'Walk-in',
+    paymentMode: document.getElementById('payment-mode').value,
+    coupon: document.getElementById('coupon').value, notes: document.getElementById('order-notes').value
+  }, function (s, r) {
+    msg.className = s === 201 ? 'ok' : 'err';
+    msg.innerHTML = s === 201 ? ('Bill held (#' + r.id + '). You can recall it anytime.') : ((r && r.error) || 'Hold failed');
+    if (s === 201) loadHeldBills();
+  });
+};
+loadHeldBills();
+
+document.getElementById('btn-open-shift').onclick = function () {
+  post('/api/shifts/open', { cashier: document.getElementById('shift-cashier').value, openingCash: document.getElementById('shift-opening').value }, function (s, r) {
+    manageMsg(s < 300, s < 300 ? 'Shift opened.' : ((r && r.error) || 'Failed'));
+    loadShiftsAndSuppliers();
+  });
+};
+document.getElementById('btn-close-shift').onclick = function () {
+  post('/api/shifts/close', { countedCash: document.getElementById('shift-counted').value || null }, function (s, r) {
+    manageMsg(s < 300, s < 300 ? ('Shift closed. Expected ' + fmtMoney(r.expectedCash) + ', variance ' + fmtMoney(r.variance || 0) + '.') : ((r && r.error) || 'Failed'));
+    loadShiftsAndSuppliers();
+  });
+};
+document.getElementById('btn-add-supplier').onclick = function () {
+  post('/api/suppliers', { name: document.getElementById('sup-name').value, phone: document.getElementById('sup-phone').value, gstin: document.getElementById('sup-gstin').value }, function (s, r) {
+    manageMsg(s < 300, s < 300 ? 'Supplier added: ' + r.name : ((r && r.error) || 'Failed'));
+    if (s < 300) loadShiftsAndSuppliers();
+  });
+};
+document.getElementById('btn-pay-supplier').onclick = function () {
+  var sid = document.getElementById('sup-select').value;
+  post('/api/suppliers/' + sid + '/payments', { amount: document.getElementById('sup-pay').value, mode: 'cash' }, function (s, r) {
+    manageMsg(s < 300, s < 300 ? 'Supplier payment recorded.' : ((r && r.error) || 'Failed — select a supplier first'));
+    if (s < 300) { loadShiftsAndSuppliers(); loadDashboardSummary(); }
+  });
+};
+
+// Barcode scanner wedge: fast keystrokes (<60ms apart) ending in Enter are treated as a scan.
+(function () {
+  var buf = '', last = 0;
+  document.addEventListener('keydown', function (e) {
+    var tag = (document.activeElement && document.activeElement.tagName) || '';
+    if (tag === 'INPUT' || tag === 'SELECT' || tag === 'TEXTAREA') return;
+    var now = Date.now();
+    if (e.key === 'Enter') {
+      if (buf.length >= 3 && now - last < 200) {
+        var code = buf.trim();
+        var p = allProducts.filter(function (x) { return String(x.barcode) === code || String(x.sku).toLowerCase() === code.toLowerCase(); })[0];
+        if (p) {
+          cartQuantities[p.id] = (cartQuantities[p.id] || 0) + 1;
+          renderCatalogTable(); updateCartPreview();
+          var m = document.getElementById('msg');
+          m.className = 'ok'; m.textContent = 'Scanned: ' + p.name;
+        }
+      }
+      buf = ''; last = 0; return;
+    }
+    if (e.key.length === 1) {
+      if (now - last > 60) buf = '';
+      buf += e.key; last = now;
+    }
+  });
+})();
 
 // PWA service worker (progressive enhancement)
 if ('serviceWorker' in navigator) {

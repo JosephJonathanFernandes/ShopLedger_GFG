@@ -26,6 +26,11 @@ router.get('/reports/gst', function (req, res) {
   res.json(reports.getGstReport(db, { from: req.query.from || '', to: req.query.to || '' }));
 });
 
+router.get('/reports/pnl', function (req, res) {
+  var db = store.read();
+  res.json(reports.getPnL(db, { from: req.query.from || '', to: req.query.to || '' }));
+});
+
 router.get('/reports/stock-ledger', function (req, res) {
   var db = store.read();
   res.json(reports.getStockLedger(db));
@@ -89,7 +94,8 @@ router.post('/pricing/preview', function (req, res) {
   } else if (body.redeemPoints && !customer) {
     couponStatus = { valid: false, error: 'Select a customer account to redeem points' };
   }
-  var totals = pricing.computeTotals(resolved, couponStatus.valid ? code : '', db, redeem);
+  var manualDisc = Math.round(Math.min(Math.max(0, Number(body.manualDiscount || 0)), Math.max(0, sub - redeem)) * 100) / 100;
+  var totals = pricing.computeTotals(resolved, couponStatus.valid ? code : '', db, redeem + manualDisc);
 
   res.json({
     totals: totals,
