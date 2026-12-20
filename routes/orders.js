@@ -8,104 +8,74 @@ var ledger = require('../lib/ledger');
 
 var router = express.Router();
 
-router.get('/orders', function (req, res) {
-  var db = store.read();
-  var filters = {
-    status: req.query.status || 'all',
-    search: req.query.search || '',
-    from: req.query.from || '',
-    to: req.query.to || '',
-    paymentMode: req.query.paymentMode || '',
-    customerId: req.query.customerId || ''
-  };
-  res.json(orders.list(db, filters));
-});
+function priceFor(product, customer) {
+  if (customer && customer.type === 'Wholesale' && product.wholesalePrice) {
+    return Number(product.wholesalePrice);
+  }
+  return product.price;
+}
 
-router.get('/orders/:id', function (req, res) {
-  var db = store.read();
-  var o = orders.get(db, req.params.id);
-  if (!o) return res.status(404).json({ error: 'Order not found' });
-  res.json(o);
-});
-
-router.post('/orders', function (req, res) {
-  var db = store.read();
-  var body = req.body || {};
-  var items = [];
-
+// Core order creation, shared by POST /orders and POST /orders/:id/repeat.
+// Returns {status, body} instead of writing the response.
+function createOrder(db, body) {
+  body = body || {};
   if (!body.items || !body.items.length) {
-    return res.status(400).json({ error: 'Pick at least one item to place an order' });
+    return { status: 400, error: 'Pick at least one item to place an order' };
   }
 
+  var customerId = body.customerId ? Number(body.customerId) : null;
+  var customer = customerId ? ledger.findCustomer(db, customerId) : null;
+
+  var items = [];
   for (var i = 0; i < body.items.length; i++) {
-    var p = inventory.find(db.products, body.items[i].id);
-    if (!p) {
-      return res.status(400).json({ error: 'Unknown product ID ' + body.items[i].id });
-    }
+    var p = inventory.find(db.products, body.items[i].id != null ? body.items[i].id : body.items[i].productId);
+    if (!p) return { status: 400, error: 'Unknown product ID ' + (body.items[i].id != null ? body.items[i].id : body.items[i].productId) };
     var q = parseInt(body.items[i].qty, 10);
     if (!q || q < 1) q = 1;
 
-    // Note: hsn is stored on line items; tax slab is resolved via lib/tax.js
-    (function () {
-      for (var j = 0; j < items.length; j++) {
-        if (items[j].id === p.id) { items[j].qty += q; return; }
-      }
+    var existing = null;
+    for (var j = 0; j < items.length; j++) if (items[j].id === p.id) existing = items[j];
+    if (existing) {
+      existing.qty += q;
+    } else {
       items.push({
-        id: p.id,
-        sku: p.sku,
-        name: p.name,
-        hsn: p.hsn,
-        gstRate: p.gstRate,
-        price: p.price,
-        qty: q
+        id: p.id, sku: p.sku, name: p.name, hsn: p.hsn, gstRate: p.gstRate,
+        price: priceFor(p, customer), qty: q
       });
-    })();
+    }
   }
 
   var stock = inventory.check(db.products, items);
-  if (!stock.ok) {
-    return res.status(409).json({ error: stock.msg });
-  }
+  if (!stock.ok) return { status: 409, error: stock.msg };
 
   var sub = pricing.subtotal(items);
   var rawCoupon = coupons.normalizeCode(body.coupon);
   if (rawCoupon) {
-    var checkCoupon = coupons.validate(rawCoupon, sub);
-    if (!checkCoupon.valid) {
-      return res.status(400).json({ error: checkCoupon.error });
-    }
+    var checkCoupon = coupons.validate(rawCoupon, sub, db);
+    if (!checkCoupon.valid) return { status: 400, error: checkCoupon.error };
   }
 
-  var totals = pricing.computeTotals(items, rawCoupon);
+  var totals = pricing.computeTotals(items, rawCoupon, db);
   var paymentMode = (body.paymentMode || 'cash').toLowerCase();
   if (['cash', 'upi', 'card', 'khata', 'neft'].indexOf(paymentMode) === -1) {
-    return res.status(400).json({ error: 'Unsupported payment mode: ' + paymentMode });
+    return { status: 400, error: 'Unsupported payment mode: ' + paymentMode };
   }
   var orderStatus = (body.status || 'completed').toLowerCase();
   if (['completed', 'pending'].indexOf(orderStatus) === -1) {
-    return res.status(400).json({ error: 'New orders can only be completed or pending' });
+    return { status: 400, error: 'New orders can only be completed or pending' };
   }
   if (body.amountReceived != null && body.amountReceived !== '' && Number(body.amountReceived) < totals.total && paymentMode !== 'khata') {
-    return res.status(400).json({ error: 'Amount received is less than the bill total' });
+    return { status: 400, error: 'Amount received is less than the bill total' };
   }
-  var customerName = (body.customer || '').trim() || 'Walk-in';
-  var customerId = body.customerId ? Number(body.customerId) : null;
 
-  if (customerId) {
-    var custObj = ledger.findCustomer(db, customerId);
-    if (custObj) {
-      customerName = custObj.name;
-    }
-  }
+  var customerName = customer ? customer.name : ((body.customer || '').trim() || 'Walk-in');
 
   if (paymentMode === 'khata') {
-    if (!customerId) {
-      return res.status(400).json({ error: 'Select a registered Khata customer account for credit billing' });
+    if (!customerId || !customer) {
+      return { status: 400, error: 'Select a registered Khata customer account for credit billing' };
     }
     var khataRes = ledger.chargeOrderToKhata(db, customerId, totals.total);
-    if (!khataRes.ok) {
-      return res.status(409).json({ error: khataRes.error });
-    }
+    if (!khataRes.ok) return { status: 409, error: khataRes.error };
   }
 
   inventory.reserve(db.products, items);
@@ -126,13 +96,86 @@ router.post('/orders', function (req, res) {
     total: totals.total,
     amountReceived: body.amountReceived,
     notes: body.notes || '',
-    phone: body.phone || ''
+    phone: body.phone || (customer ? customer.phone : '')
   });
 
-  store.appendAudit(db, 'ORDER_CREATED', 'Order #' + order.id + ' (' + customerName + ') ₹' + order.total.toFixed(2));
-  store.write(db);
+  return { status: 201, order: order };
+}
 
-  res.status(201).json(order);
+router.get('/orders', function (req, res) {
+  var db = store.read();
+  var filters = {
+    status: req.query.status || 'all',
+    search: req.query.search || '',
+    from: req.query.from || '',
+    to: req.query.to || '',
+    paymentMode: req.query.paymentMode || '',
+    customerId: req.query.customerId || ''
+  };
+  var list = orders.list(db, filters);
+  // Optional pagination: ?page=1&limit=25 returns an envelope; default stays a plain array.
+  if (req.query.page != null || req.query.limit != null) {
+    var limit = Math.min(200, Math.max(1, parseInt(req.query.limit, 10) || 25));
+    var page = Math.max(1, parseInt(req.query.page, 10) || 1);
+    var total = list.length;
+    var pages = Math.max(1, Math.ceil(total / limit));
+    return res.json({
+      orders: list.slice((page - 1) * limit, page * limit),
+      total: total, page: page, pages: pages, limit: limit
+    });
+  }
+  res.json(list);
+});
+
+router.get('/orders/:id', function (req, res) {
+  var db = store.read();
+  var o = orders.get(db, req.params.id);
+  if (!o) return res.status(404).json({ error: 'Order not found' });
+  res.json(o);
+});
+
+router.post('/orders', function (req, res) {
+  var db = store.read();
+  var result = createOrder(db, req.body || {});
+  if (!result.order) {
+    // A failed Khata charge may have mutated nothing; stock is only reserved on success.
+    return res.status(result.status).json({ error: result.error });
+  }
+  store.appendAudit(db, 'ORDER_CREATED', 'Order #' + result.order.id + ' (' + result.order.customer + ') Rs.' + result.order.total.toFixed(2));
+  store.write(db);
+  res.status(201).json(result.order);
+});
+
+router.post('/orders/:id/repeat', function (req, res) {
+  var db = store.read();
+  var orig = orders.get(db, req.params.id);
+  if (!orig) return res.status(404).json({ error: 'Order not found' });
+  if (orig.status === 'cancelled') return res.status(400).json({ error: 'Cannot repeat a cancelled order; restore it instead' });
+  var body = (req.body || {});
+  var result = createOrder(db, {
+    items: (orig.items || []).map(function (i) { return { id: i.id, qty: i.qty }; }),
+    customerId: orig.customerId,
+    customer: orig.customer,
+    paymentMode: body.paymentMode || orig.paymentMode,
+    status: body.status || 'completed',
+    coupon: body.coupon != null ? body.coupon : orig.coupon,
+    amountReceived: body.amountReceived,
+    notes: body.notes || ('Repeated from order #' + orig.id)
+  });
+  if (!result.order) return res.status(result.status).json({ error: result.error });
+  result.order.repeatOf = orig.id;
+  store.appendAudit(db, 'ORDER_REPEATED', 'Order #' + result.order.id + ' repeated from #' + orig.id);
+  store.write(db);
+  res.status(201).json(result.order);
+});
+
+router.post('/orders/:id/restore', function (req, res) {
+  var db = store.read();
+  var result = orders.restore(db, req.params.id);
+  if (!result.ok) return res.status(400).json({ error: result.error });
+  store.appendAudit(db, 'ORDER_RESTORED', 'Order #' + result.order.id + ' restored');
+  store.write(db);
+  res.json(result.order);
 });
 
 router.post('/orders/:id/cancel', function (req, res) {
@@ -151,3 +194,4 @@ router.post('/orders/:id/cancel', function (req, res) {
 });
 
 module.exports = router;
+module.exports.createOrder = createOrder;

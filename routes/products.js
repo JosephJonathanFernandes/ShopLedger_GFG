@@ -21,6 +21,9 @@ router.get('/products', function (req, res) {
       hsn: p.hsn || '',
       gstPercent: tax.getSlabPercent(p),
       price: p.price,
+      wholesalePrice: p.wholesalePrice || null,
+      mrp: p.mrp || null,
+      barcode: p.barcode || '',
       stock: p.stock,
       reserved: p.reserved || 0,
       sellable: inventory.getSellableStock(p),
@@ -38,6 +41,7 @@ router.get('/products', function (req, res) {
     list = list.filter(function (p) {
       return p.name.toLowerCase().indexOf(search) !== -1 ||
         p.sku.toLowerCase().indexOf(search) !== -1 ||
+        String(p.barcode || '').indexOf(search) !== -1 ||
         p.hsn.indexOf(search) !== -1;
     });
   }
@@ -46,7 +50,8 @@ router.get('/products', function (req, res) {
 });
 
 router.get('/coupons', function (req, res) {
-  res.json(coupons.listActive());
+  var db = store.read();
+  res.json(coupons.listActive(db));
 });
 
 module.exports = router;

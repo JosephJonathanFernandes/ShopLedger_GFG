@@ -21,6 +21,36 @@ router.get('/reports/gst-reconciliation', function (req, res) {
   res.json(reports.getGstReconciliation(db));
 });
 
+router.get('/reports/gst', function (req, res) {
+  var db = store.read();
+  res.json(reports.getGstReport(db, { from: req.query.from || '', to: req.query.to || '' }));
+});
+
+router.get('/reports/stock-ledger', function (req, res) {
+  var db = store.read();
+  res.json(reports.getStockLedger(db));
+});
+
+router.post('/reports/day-close', function (req, res) {
+  var db = store.read();
+  var dates = require('../lib/dates');
+  var analytics = reports.getAnalytics(db, { from: (req.body || {}).date || dates.today(), to: (req.body || {}).date || dates.today() });
+  var entry = {
+    date: (req.body || {}).date || dates.today(),
+    orders: analytics.orderCount, revenue: analytics.totalRevenue, tax: analytics.totalTax,
+    units: analytics.totalUnits, closedAt: new Date().toISOString(),
+    note: ((req.body || {}).note || '')
+  };
+  if (!db.dayClosings) db.dayClosings = [];
+  var existing = null;
+  db.dayClosings.forEach(function (d) { if (d.date === entry.date) existing = d; });
+  if (existing) Object.keys(entry).forEach(function (k) { existing[k] = entry[k]; });
+  else db.dayClosings.push(entry);
+  store.appendAudit(db, 'DAY_CLOSED', entry.date + ' revenue Rs.' + entry.revenue);
+  store.write(db);
+  res.status(201).json(existing || entry);
+});
+
 // Cart live preview calculation for the POS drawer
 router.post('/pricing/preview', function (req, res) {
   var db = store.read();
@@ -28,6 +58,7 @@ router.post('/pricing/preview', function (req, res) {
   var rawItems = body.items || [];
   var resolved = [];
 
+  var customer = body.customerId ? require('../lib/ledger').findCustomer(db, body.customerId) : null;
   for (var i = 0; i < rawItems.length; i++) {
     var p = null;
     for (var j = 0; j < db.products.length; j++) {
@@ -41,7 +72,8 @@ router.post('/pricing/preview', function (req, res) {
         id: p.id,
         name: p.name,
         hsn: p.hsn,
-        price: p.price,
+        gstRate: p.gstRate,
+        price: (customer && customer.type === 'Wholesale' && p.wholesalePrice) ? Number(p.wholesalePrice) : p.price,
         qty: Number(rawItems[i].qty)
       });
     }
@@ -49,8 +81,8 @@ router.post('/pricing/preview', function (req, res) {
 
   var sub = pricing.subtotal(resolved);
   var code = coupons.normalizeCode(body.coupon);
-  var couponStatus = coupons.validate(code, sub);
-  var totals = pricing.computeTotals(resolved, couponStatus.valid ? code : '');
+  var couponStatus = coupons.validate(code, sub, db);
+  var totals = pricing.computeTotals(resolved, couponStatus.valid ? code : '', db);
 
   res.json({
     totals: totals,

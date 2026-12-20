@@ -49,7 +49,15 @@ app.get('/orders/:id/invoice', function (req, res) {
   var db = store.read();
   var o = orders.get(db, req.params.id);
   if (!o) return res.status(404).send('Order not found');
-  res.send(invoice.render(o));
+  res.send(invoice.render(o, db));
+});
+
+// 80mm thermal receipt view
+app.get('/orders/:id/receipt', function (req, res) {
+  var db = store.read();
+  var o = orders.get(db, req.params.id);
+  if (!o) return res.status(404).send('Order not found');
+  res.send(require('./lib/receipt').render(o));
 });
 
 app.use('/api', function (req, res) { res.status(404).json({ error: 'Not found: ' + req.method + ' ' + req.originalUrl }); });

@@ -59,7 +59,9 @@ test('order status transitions are guarded', () => {
   assert.equal(orders.setStatus(db, o.id, 'completed').ok, true);
   assert.equal(orders.setStatus(db, o.id, 'pending').ok, false);
   assert.equal(orders.setStatus(db, o.id, 'cancelled').ok, true);
-  assert.equal(orders.setStatus(db, o.id, 'completed').ok, false);
+  // v1.2: cancelled orders can be restored back to completed
+  assert.equal(orders.setStatus(db, o.id, 'completed').ok, true);
+  assert.equal(orders.setStatus(db, o.id, 'pending').ok, false);
 });
 
 test('coupons: caps and minimums enforced', () => {

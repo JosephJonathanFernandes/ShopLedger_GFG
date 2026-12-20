@@ -63,6 +63,27 @@ Khata near credit limit, GST mismatches and pending orders:
 
 All agent runs are audit-logged (`GET /api/agent/log`).
 
+## v1.2 additions
+
+- **DB-backed coupons** — create/update/delete from the Manage tab
+  (`POST/PUT/DELETE /api/coupons`); DB coupons override `config.js` defaults.
+- **Wholesale pricing + barcodes** — products can carry `wholesalePrice`
+  (auto-applied for Wholesale customers at checkout and in live preview) and
+  a `barcode` searchable in the POS.
+- **Order repeat & restore** — `POST /api/orders/:id/repeat` clones a bill;
+  `POST /api/orders/:id/restore` undoes a cancellation (stock + Khata re-applied).
+- **Thermal receipt** — 80mm print view at `/orders/:id/receipt`.
+- **GST filing report** — `GET /api/reports/gst?from&to` (per-slab/per-HSN
+  taxable, CGST/SGST) shown in Analytics; analytics accepts `from/to` too.
+- **Stock ledger** — `GET /api/reports/stock-ledger` derives movements from
+  orders, purchases and returns.
+- **CSV import** — `POST /api/import/products` `{csv}` or `{rows}` (Manage tab file picker).
+- **Day close** — `POST /api/reports/day-close` records the day's totals.
+- **Pagination** — `GET /api/orders?page=1&limit=25` returns an envelope
+  (bare array remains the default for compatibility).
+- **Agent skills** `khata_reminder` (drafts, never sends) and `purchase_order`.
+- **PWA** — `manifest.webmanifest` + app-shell service worker (`public/sw.js`).
+
 ## Layout
 
 `server.js` mounts routers (`routes/`) over pure logic in `lib/`

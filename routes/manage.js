@@ -112,7 +112,47 @@ router.post('/orders/:id/status', function (req, res) {
 // --- Analytics & settings & audit ---
 router.get('/reports/analytics', function (req, res) {
   var db = store.read();
-  res.json(reports.getAnalytics(db));
+  res.json(reports.getAnalytics(db, { from: req.query.from || '', to: req.query.to || '' }));
+});
+
+// --- Coupons (DB-backed; config coupons remain as fallback defaults) ---
+router.post('/coupons', function (req, res) {
+  var db = store.read();
+  var r = manage.createCoupon(db, req.body || {});
+  if (!r.ok) return res.status(400).json({ error: r.error });
+  audit(db, 'COUPON_CREATED', r.coupon.code);
+  res.status(201).json(r.coupon);
+});
+router.put('/coupons/:code', function (req, res) {
+  var db = store.read();
+  var r = manage.updateCoupon(db, req.params.code, req.body || {});
+  if (!r.ok) return res.status(400).json({ error: r.error });
+  audit(db, 'COUPON_UPDATED', r.coupon.code);
+  res.json(r.coupon);
+});
+router.delete('/coupons/:code', function (req, res) {
+  var db = store.read();
+  var r = manage.deleteCoupon(db, req.params.code);
+  if (!r.ok) return res.status(404).json({ error: r.error });
+  audit(db, 'COUPON_DELETED', req.params.code);
+  res.json({ ok: true });
+});
+
+// --- CSV import ---
+router.post('/import/products', function (req, res) {
+  var db = store.read();
+  var body = req.body || {};
+  var records;
+  if (body.csv) {
+    records = require('../lib/csv').parseCsv(body.csv).records;
+  } else if (body.rows) {
+    records = body.rows;
+  } else {
+    return res.status(400).json({ error: 'Send {csv: "..."} or {rows: [...]}' });
+  }
+  var result = manage.importProducts(db, records);
+  audit(db, 'PRODUCTS_IMPORTED', result.created.length + ' created, ' + result.errors.length + ' errors');
+  res.status(201).json({ created: result.created.length, products: result.created, errors: result.errors });
 });
 router.get('/settings', function (req, res) {
   var db = store.read();

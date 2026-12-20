@@ -106,9 +106,9 @@ function renderCatalogTable() {
 
     html += '<tr>' +
       '<td><div><span class="sku-code">' + p.sku + '</span><span class="prod-name">' + p.name + '</span></div>' +
-      '<div class="prod-cat">' + p.category + ' · per ' + (p.unit || 'unit') + '</div></td>' +
+      '<div class="prod-cat">' + p.category + ' · per ' + (p.unit || 'unit') + (p.barcode ? ' · ▦ ' + p.barcode : '') + '</div></td>' +
       '<td><span class="hsn-badge">HSN ' + p.hsn + '</span><span class="gst-badge">' + p.gstPercent + '% GST</span></td>' +
-      '<td class="r"><strong>' + fmtMoney(p.price) + '</strong></td>' +
+      '<td class="r"><strong>' + fmtMoney(p.price) + '</strong>' + (p.wholesalePrice ? '<div class="prod-cat">W: ' + fmtMoney(p.wholesalePrice) + '</div>' : '') + '</td>' +
       '<td class="r">' + stockBadge + reservedNote + '</td>' +
       '<td class="c">' +
       '<div class="qty-stepper">' +
@@ -195,7 +195,8 @@ function updateCartPreview() {
   listEl.className = '';
   listEl.innerHTML = miniHtml;
 
-  post('/api/pricing/preview', { items: items, coupon: couponCode }, function (status, res) {
+  var custSel = document.getElementById('customer-select');
+  post('/api/pricing/preview', { items: items, coupon: couponCode, customerId: custSel && custSel.value ? Number(custSel.value) : null }, function (status, res) {
     if (!res || !res.totals) return;
     var t = res.totals;
     document.getElementById('preview-subtotal').textContent = fmtMoney(t.subtotal);
@@ -281,8 +282,9 @@ function loadOrders() {
       var st = o.status || 'completed';
       var cancelBtn = st !== 'cancelled'
         ? ' <button type="button" class="btn btn-danger-outline" onclick="cancelOrder(' + o.id + ')">Cancel</button>' +
-          ' <button type="button" class="btn btn-ghost btn-sm" onclick="returnOrder(' + o.id + ')">Return</button>'
-        : '';
+          ' <button type="button" class="btn btn-ghost btn-sm" onclick="returnOrder(' + o.id + ')">Return</button>' +
+          ' <button type="button" class="btn btn-ghost btn-sm" onclick="repeatOrder(' + o.id + ')">Repeat</button>'
+        : ' <button type="button" class="btn btn-secondary btn-sm" onclick="restoreOrder(' + o.id + ')">Restore</button>';
 
       html += '<tr>' +
         '<td><strong>#' + o.id + '</strong></td>' +
@@ -298,6 +300,7 @@ function loadOrders() {
         '<td><span class="status-pill ' + st + '">' + st + '</span></td>' +
         '<td class="r" style="white-space:nowrap">' +
         '<a class="btn-link" href="/orders/' + o.id + '/invoice" target="_blank">Invoice &nearr;</a>' +
+        ' <a class="btn-link" href="/orders/' + o.id + '/receipt" target="_blank">Receipt</a>' +
         cancelBtn +
         '</td>' +
         '</tr>';
@@ -310,6 +313,27 @@ function loadOrders() {
     document.querySelector('#orders tbody').innerHTML = html;
   });
 }
+
+window.repeatOrder = function (orderId) {
+  var msgEl = document.getElementById('orders-action-msg');
+  post('/api/orders/' + orderId + '/repeat', {}, function (status, res) {
+    if (status === 201) {
+      msgEl.className = 'ok';
+      msgEl.innerHTML = '<strong>Repeated!</strong> New order #' + res.id + ' (' + fmtMoney(res.total) + ') &middot; <a href="/orders/' + res.id + '/invoice" target="_blank">Invoice &nearr;</a>';
+      loadOrders(); loadProducts(); loadDashboardSummary();
+    } else { msgEl.className = 'err'; msgEl.textContent = (res && res.error) || 'Repeat failed'; }
+  });
+};
+
+window.restoreOrder = function (orderId) {
+  var msgEl = document.getElementById('orders-action-msg');
+  post('/api/orders/' + orderId + '/restore', {}, function (status, res) {
+    if (status === 200) {
+      msgEl.className = 'ok'; msgEl.textContent = 'Order #' + orderId + ' restored.';
+      loadOrders(); loadProducts(); loadDashboardSummary(); loadCustomersDropdown();
+    } else { msgEl.className = 'err'; msgEl.textContent = (res && res.error) || 'Restore failed'; }
+  });
+};
 
 window.returnOrder = function (orderId) {
   var reason = prompt('Return reason (e.g. damaged / wrong item):', 'Customer return');
@@ -500,7 +524,8 @@ function loadNotifications() {
     document.getElementById('notifications-list').innerHTML = list.length
       ? list.slice(0, 20).map(function (n) {
           return '<div class="settlement-card"><div class="settlement-card-top"><span>' + n.title + '</span><span>' + n.severity + '</span></div>' +
-            '<div class="settlement-card-sub">' + n.detail + ' · ' + n.date + '</div></div>';
+            '<div class="settlement-card-sub">' + n.detail + ' · ' + n.date + '</div>' +
+            (n.read ? '' : '<button type="button" class="btn btn-ghost btn-sm" onclick="markNotificationRead(' + n.id + ')">Mark read</button>') + '</div>';
         }).join('')
       : '<div class="prod-cat">No alerts. Press "Run Checks".</div>';
   });
@@ -555,6 +580,12 @@ function loadManage() {
       return '<div class="settlement-card"><div class="settlement-card-top"><span>' + e.description + '</span><span>' + fmtMoney(e.amount) + '</span></div><div class="settlement-card-sub">' + e.date + ' · ' + e.category + '</div></div>';
     }).join('') || '<div class="prod-cat">No expenses recorded.</div>';
   });
+  get('/api/coupons', function (d) {
+    var el = document.getElementById('coupons-list');
+    if (el) el.innerHTML = (d || []).map(function (c) {
+      return '<div class="cart-mini-item"><span><strong>' + c.code + '</strong> — ' + c.description + '</span><strong>' + (c.type === 'percent' ? c.value + '% off' : fmtMoney(c.value) + ' off') + '</strong></div>';
+    }).join('') || '<div class="prod-cat">No active coupons.</div>';
+  });
   get('/api/audit', function (d) {
     document.getElementById('audit-list').innerHTML = (d || []).slice(0, 10).map(function (a) {
       return '<div class="settlement-card"><div class="settlement-card-top"><span>' + a.action + '</span></div><div class="settlement-card-sub">' + a.details + '</div></div>';
@@ -590,7 +621,17 @@ function loadAnalytics() {
       '<h3 class="sub-heading">Sales by Payment</h3>' + barRows(d.salesByPayment, true) +
       '<h3 class="sub-heading">GST by Slab</h3>' + (d.gstBySlab || []).map(function (g) { return '<div class="cart-mini-item"><span>' + g.slab + ' (taxable ' + fmtMoney(g.taxable) + ')</span><strong>' + fmtMoney(g.tax) + '</strong></div>'; }).join('') +
       '<h3 class="sub-heading">Top Products</h3>' + (d.topProducts || []).map(function (p, i) { return '<div class="cart-mini-item"><span>' + (i + 1) + '. ' + p.name + ' (' + p.qty + ' sold)</span><strong>' + fmtMoney(p.revenue) + '</strong></div>'; }).join('') +
-      '<h3 class="sub-heading">Low Stock</h3>' + (d.lowStock || []).map(function (p) { return '<div class="cart-mini-item"><span>' + p.name + '</span><strong>' + p.sellable + ' left</strong></div>'; }).join('') || '<div class="prod-cat">All stocked.</div>';
+      '<h3 class="sub-heading">Low Stock</h3>' + (d.lowStock || []).map(function (p) { return '<div class="cart-mini-item"><span>' + p.name + '</span><strong>' + p.sellable + ' left</strong></div>'; }).join('') || '<div class="prod-cat">All stocked.</div>' +
+      '<div id="gst-report-box"></div>';
+    get('/api/reports/gst', function (g) {
+      var box = document.getElementById('gst-report-box');
+      if (!box || !g) return;
+      box.innerHTML = '<h3 class="sub-heading">GST Filing Summary (' + (g.fiscalYear || '') + ')</h3>' +
+        '<div class="cart-mini-item"><span>Taxable value (orders ' + g.orderCount + ')</span><strong>' + fmtMoney(g.taxableValue) + '</strong></div>' +
+        '<div class="cart-mini-item"><span>CGST</span><strong>' + fmtMoney(g.cgst) + '</strong></div>' +
+        '<div class="cart-mini-item"><span>SGST</span><strong>' + fmtMoney(g.sgst) + '</strong></div>' +
+        (g.bySlab || []).map(function (s) { return '<div class="cart-mini-item"><span>Slab ' + s.slab + ' — taxable ' + fmtMoney(s.taxable) + '</span><strong>' + fmtMoney(s.tax) + '</strong></div>'; }).join('');
+    });
   });
 }
 
@@ -758,6 +799,7 @@ document.getElementById('btn-add-product').onclick = function () {
     category: document.getElementById('np-category').value, hsn: document.getElementById('np-hsn').value,
     unit: document.getElementById('np-unit').value, price: document.getElementById('np-price').value,
     costPrice: document.getElementById('np-cost').value || null, stock: document.getElementById('np-stock').value,
+    wholesalePrice: document.getElementById('np-wholesale').value || null, barcode: document.getElementById('np-barcode').value || '',
     reorderLevel: document.getElementById('np-reorder').value
   }, function (s, r) { manageMsg(s < 300, s < 300 ? 'Product added: ' + r.name : (r.error || 'Failed')); if (s < 300) refreshAll(); });
 };
@@ -789,6 +831,58 @@ document.getElementById('btn-reset-db').onclick = function () {
     manageMsg(s < 300, s < 300 ? 'Database reset.' : 'Reset failed (check admin key)'); if (s < 300) refreshAll();
   });
 };
+
+document.getElementById('btn-add-coupon').onclick = function () {
+  var code = document.getElementById('cp-code').value.trim().toUpperCase();
+  var payload = {
+    code: code, type: document.getElementById('cp-type').value, value: document.getElementById('cp-value').value,
+    minOrder: document.getElementById('cp-min').value, maxDiscount: document.getElementById('cp-max').value || null
+  };
+  post('/api/coupons', payload, function (s, r) {
+    if (s === 201) { manageMsg(true, 'Coupon created: ' + code); loadManage(); return; }
+    // Already exists in DB -> update it via PUT
+    var x = new XMLHttpRequest();
+    x.open('PUT', '/api/coupons/' + encodeURIComponent(code));
+    x.setRequestHeader('Content-Type', 'application/json');
+    x.onload = function () {
+      var ok = x.status < 300;
+      manageMsg(ok, ok ? 'Coupon updated: ' + code : 'Coupon update failed (config coupons are edited in config.js)');
+      if (ok) loadManage();
+    };
+    x.send(JSON.stringify(payload));
+  });
+};
+
+document.getElementById('import-file').onchange = function () {
+  var file = this.files && this.files[0];
+  var msg = document.getElementById('import-msg');
+  if (!file) return;
+  var reader = new FileReader();
+  reader.onload = function () {
+    post('/api/import/products', { csv: String(reader.result) }, function (s, r) {
+      msg.textContent = s === 201 ? ('Imported ' + r.created + ' product(s)' + (r.errors.length ? '; errors: ' + r.errors.join(' | ') : '')) : ((r && r.error) || 'Import failed');
+      if (s === 201) refreshAll();
+    });
+  };
+  reader.readAsText(file);
+};
+
+document.getElementById('btn-day-close').onclick = function () {
+  if (!confirm('Record day closing for today?')) return;
+  post('/api/reports/day-close', {}, function (s, r) {
+    alert(s === 201 ? ('Day closed: ' + r.orders + ' orders, revenue ' + fmtMoney(r.revenue)) : 'Day close failed');
+    loadDashboardSummary();
+  });
+};
+
+window.markNotificationRead = function (id) {
+  post('/api/automations/' + id + '/read', {}, function () { loadNotifications(); });
+};
+
+// PWA service worker (progressive enhancement)
+if ('serviceWorker' in navigator) {
+  window.addEventListener('load', function () { navigator.serviceWorker.register('/sw.js').catch(function () {}); });
+}
 
 // Initial boot
 loadProducts();
