@@ -1,11 +1,14 @@
 ---
+name: reviewer
+description: Read-only ShopLedger reviewer. Audits diffs for money/GST correctness, paired-mutation consistency, data-store safety, and test coverage. Use before committing changes.
 model: inherit
 mainAgent: false
 subagent: true
+commandExecutionPolicy: sandbox
 tools:
-  - read
-  - grep
-  - glob
+  - read_file
+  - run_command
+  - send_message
 ---
 
 # Reviewer (read-only)

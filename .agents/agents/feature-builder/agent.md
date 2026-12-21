@@ -1,14 +1,16 @@
 ---
+name: feature-builder
+description: Implements ShopLedger features end-to-end (lib logic, routes, store, UI, tests) following the add-pos-feature skill. Use when building a new POS capability rather than just reviewing it.
 model: inherit
 mainAgent: false
 subagent: true
+commandExecutionPolicy: sandbox
 tools:
-  - read
-  - write
-  - edit
-  - grep
-  - glob
-  - shell
+  - read_file
+  - edit_file
+  - write_file
+  - run_command
+  - send_message
 ---
 
 # Feature Builder
