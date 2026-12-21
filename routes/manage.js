@@ -287,7 +287,7 @@ router.get('/settings', function (req, res) {
 });
 router.put('/settings', function (req, res) {
   var db = store.read();
-  var allowed = ['name', 'tagline', 'address', 'phone', 'gstin', 'stateCode', 'upiId'];
+  var allowed = ['name', 'tagline', 'address', 'phone', 'gstin', 'stateCode', 'upiId', 'invoicePrefix'];
   allowed.forEach(function (k) { if (req.body && req.body[k] != null) { db.settings[k] = String(req.body[k]); config.shop[k] = String(req.body[k]); } });
   audit(db, 'SETTINGS_UPDATED', 'Shop settings updated');
   res.json({ shop: Object.assign({}, config.shop, db.settings) });
@@ -325,6 +325,32 @@ router.get('/reports/export/customers.csv', function (req, res) {
   csv(res, 'customers.csv', reports.toCsv(['id','name','phone','type','gstin','creditLimit','openingBalance','totalBilled','totalSettled','balance'], rows));
 });
 
+// --- Users (PIN roles; creation is admin-only via auth middleware when PINs enabled) ---
+router.get('/users', function (req, res) {
+  var db = store.read();
+  res.json(require('../lib/auth').listUsers(db));
+});
+router.post('/users', function (req, res) {
+  var db = store.read();
+  var r = require('../lib/auth').createUser(db, req.body || {});
+  if (!r.ok) return res.status(400).json({ error: r.error });
+  audit(db, 'USER_CREATED', r.user.name + ' (' + r.user.role + ')');
+  res.status(201).json(r.user);
+});
+router.put('/users/:id', function (req, res) {
+  var db = store.read();
+  var r = require('../lib/auth').updateUser(db, req.params.id, req.body || {});
+  if (!r.ok) return res.status(404).json({ error: r.error });
+  audit(db, 'USER_UPDATED', r.user.name);
+  res.json(r.user);
+});
+router.get('/auth/me', function (req, res) {
+  var db = store.read();
+  var user = require('../lib/auth').resolveUser(db, req);
+  if (!user) return res.status(401).json({ error: 'No valid PIN' });
+  res.json({ user: { name: user.name, role: user.role } });
+});
+
 // --- Admin backup / reset (key-gated like export) ---
 function requireAdmin(req, res) {
   if (!config.adminKey || req.query.key !== config.adminKey) { res.sendStatus(403); return false; }
@@ -336,6 +362,31 @@ router.get('/admin/backup', function (req, res) {
   res.setHeader('Content-Disposition', 'attachment; filename="shopledger-backup.json"');
   res.json(db);
 });
+// On-disk snapshot backups with rotation (see lib/backup.js).
+router.get('/admin/backups', function (req, res) {
+  if (!requireAdmin(req, res)) return;
+  var dir = require('../lib/backup').backupDirFor(store.dbFile);
+  res.json(require('../lib/backup').listBackups(dir));
+});
+router.post('/admin/backups', function (req, res) {
+  if (!requireAdmin(req, res)) return;
+  var db = store.read();
+  var backup = require('../lib/backup');
+  var created = backup.createBackup(db, backup.backupDirFor(store.dbFile));
+  store.appendAudit(db, 'BACKUP_CREATED', created.name);
+  store.write(db);
+  res.status(201).json(created);
+});
+router.post('/admin/backups/:name/restore', function (req, res) {
+  if (!requireAdmin(req, res)) return;
+  var backup = require('../lib/backup');
+  var parsed = backup.parseBackup(backup.backupDirFor(store.dbFile), req.params.name);
+  if (!parsed.ok) return res.status(400).json({ error: parsed.error });
+  store.appendAudit(parsed.db, 'BACKUP_RESTORED', parsed.name + ' restored by admin');
+  store.write(parsed.db);
+  res.json({ ok: true, restored: parsed.name });
+});
+
 router.post('/admin/reset', function (req, res) {
   if (!requireAdmin(req, res)) return;
   var seed = JSON.parse(JSON.stringify(require('../lib/seed')));

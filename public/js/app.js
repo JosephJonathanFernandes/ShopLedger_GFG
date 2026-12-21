@@ -6,6 +6,7 @@ var customersList = [];
 function get(url, cb) {
   var x = new XMLHttpRequest();
   x.open('GET', url);
+  withPin(x);
   x.onload = function () {
     try {
       cb(JSON.parse(x.responseText), x.status);
@@ -183,7 +184,15 @@ function getSelectedCartItems() {
   return items;
 }
 
+function saveCartDraft() {
+  try { localStorage.setItem('shopledger-cart', JSON.stringify(cartQuantities)); } catch (e) {}
+}
+function clearCartDraft() {
+  try { localStorage.removeItem('shopledger-cart'); } catch (e) {}
+}
+
 function updateCartPreview() {
+  saveCartDraft();
   var items = getSelectedCartItems();
   var countEl = document.getElementById('cart-count');
   var listEl = document.getElementById('cart-items-list');
@@ -459,7 +468,9 @@ function renderKhataTable(customers, settlements) {
       '<td class="r">' + fmtMoney(c.totalBilled) + '</td>' +
       '<td class="r">' + fmtMoney(c.totalSettled) + '</td>' +
       '<td class="r"><strong style="color:' + balColor + '">' + fmtMoney(c.balance) + '</strong></td>' +
-      '<td class="r"><button type="button" class="btn btn-ghost btn-sm" onclick="prefillSettlement(' + c.id + ')">Settle</button></td>' +
+      '<td class="r">' + (c.active === false ? '<span class="stock-pill out">ON HOLD</span> ' : '') +
+      '<button type="button" class="btn btn-ghost btn-sm" onclick="prefillSettlement(' + c.id + ')">Settle</button> ' +
+      '<button type="button" class="btn btn-ghost btn-sm" onclick="toggleCustomerActive(' + c.id + ',' + (c.active === false ? 'true' : 'false') + ')">' + (c.active === false ? 'Activate' : 'Credit Hold') + '</button></td>' +
       '</tr>';
   }
   document.querySelector('#customers-table tbody').innerHTML = html;
@@ -474,6 +485,13 @@ function renderKhataTable(customers, settlements) {
   }
   document.getElementById('settlements-list').innerHTML = feedHtml || '<div class="prod-cat">No settlements logged yet.</div>';
 }
+
+window.toggleCustomerActive = function (customerId, makeActive) {
+  put('/api/customers/' + customerId, { active: makeActive }, function (s, r) {
+    if (s < 300) { loadCustomersDropdown(); loadDashboardSummary(); }
+    else alert((r && r.error) || 'Update failed');
+  });
+};
 
 window.prefillSettlement = function (customerId) {
   document.getElementById('settle-customer').value = String(customerId);
@@ -692,7 +710,41 @@ function loadShiftsAndSuppliers() {
   });
 }
 
+function loadUsersAndBackups() {
+  get('/api/users', function (d) {
+    var el = document.getElementById('users-list');
+    if (el) el.innerHTML = (d || []).map(function (u) {
+      return '<div class="cart-mini-item"><span>' + u.name + ' · ' + u.role + (u.active === false ? ' (inactive)' : '') + '</span>' +
+        '<button type="button" class="btn btn-ghost btn-sm" onclick="toggleUserActive(' + u.id + ',' + (u.active === false ? 'true' : 'false') + ')">' + (u.active === false ? 'Activate' : 'Deactivate') + '</button></div>';
+    }).join('') || '<div class="prod-cat">No DB users yet (env PIN still works as admin).</div>';
+  });
+  var key = document.getElementById('admin-key').value || '';
+  get('/api/admin/backups?key=' + encodeURIComponent(key), function (d) {
+    var el = document.getElementById('backups-list');
+    if (!el || !d || d.error) { if (el && key) el.innerHTML = '<div class="prod-cat">Enter a valid admin key to list snapshots.</div>'; return; }
+    el.innerHTML = (d || []).map(function (b) {
+      return '<div class="cart-mini-item"><span>' + b.name + ' (' + Math.round(b.size / 1024) + ' KB)</span>' +
+        '<button type="button" class="btn btn-ghost btn-sm" onclick="restoreBackup(\'' + b.name + '\')">Restore</button></div>';
+    }).join('') || '<div class="prod-cat">No snapshots yet.</div>';
+  });
+}
+window.toggleUserActive = function (id, makeActive) {
+  put('/api/users/' + id, { active: makeActive }, function (s, r) {
+    manageMsg(s < 300, s < 300 ? 'User updated.' : ((r && r.error) || 'Update failed (admin PIN required)'));
+    loadUsersAndBackups();
+  });
+};
+window.restoreBackup = function (name) {
+  if (!confirm('Restore snapshot ' + name + '? Current data will be replaced.')) return;
+  var key = document.getElementById('admin-key').value || '';
+  post('/api/admin/backups/' + encodeURIComponent(name) + '/restore?key=' + encodeURIComponent(key), {}, function (s, r) {
+    manageMsg(s < 300, s < 300 ? 'Backup restored.' : ((r && r.error) || 'Restore failed (check admin key)'));
+    if (s < 300) refreshAll();
+  });
+};
+
 function loadManage() {
+  loadUsersAndBackups();
   loadShiftsAndSuppliers();
   var sel = document.getElementById('pur-product');
   var stSel = document.getElementById('st-product');
@@ -735,9 +787,16 @@ function barRows(obj, money) {
   }).join('');
 }
 
+function analyticsQs() {
+  var from = document.getElementById('an-from').value || '';
+  var to = document.getElementById('an-to').value || '';
+  if (!from && !to) return '';
+  return '?from=' + encodeURIComponent(from) + '&to=' + encodeURIComponent(to);
+}
+
 function loadAnalytics() {
   var el = document.getElementById('analytics-body');
-  get('/api/reports/analytics', function (d) {
+  get('/api/reports/analytics' + analyticsQs(), function (d) {
     if (!d) { el.innerHTML = 'Failed to load analytics.'; return; }
     var byDay = {};
     (d.salesByDay || []).forEach(function (r) { byDay[r.date] = r.revenue; });
@@ -754,15 +813,27 @@ function loadAnalytics() {
       '<h3 class="sub-heading">Top Products</h3>' + (d.topProducts || []).map(function (p, i) { return '<div class="cart-mini-item"><span>' + (i + 1) + '. ' + p.name + ' (' + p.qty + ' sold)</span><strong>' + fmtMoney(p.revenue) + '</strong></div>'; }).join('') +
       '<h3 class="sub-heading">Low Stock</h3>' + (d.lowStock || []).map(function (p) { return '<div class="cart-mini-item"><span>' + p.name + '</span><strong>' + p.sellable + ' left</strong></div>'; }).join('') || '<div class="prod-cat">All stocked.</div>' +
       '<div id="gst-report-box"></div>';
-    get('/api/reports/gst', function (g) {
+    get('/api/reports/gst' + analyticsQs(), function (g) {
       var box = document.getElementById('gst-report-box');
       if (!box || !g) return;
-      box.innerHTML = '<h3 class="sub-heading">GST Filing Summary (' + (g.fiscalYear || '') + ') <a href="/api/reports/gst.csv" class="btn-link">Download HSN CSV ↓</a></h3>' +
+      box.innerHTML = '<h3 class="sub-heading">GST Filing Summary (' + (g.fiscalYear || '') + ') <a href="/api/reports/gst.csv' + analyticsQs() + '" class="btn-link">Download HSN CSV ↓</a></h3>' +
         '<div class="cart-mini-item"><span>Taxable value (orders ' + g.orderCount + ')</span><strong>' + fmtMoney(g.taxableValue) + '</strong></div>' +
         '<div class="cart-mini-item"><span>CGST</span><strong>' + fmtMoney(g.cgst) + '</strong></div>' +
         '<div class="cart-mini-item"><span>SGST</span><strong>' + fmtMoney(g.sgst) + '</strong></div>' +
         (g.bySlab || []).map(function (s) { return '<div class="cart-mini-item"><span>Slab ' + s.slab + ' — taxable ' + fmtMoney(s.taxable) + '</span><strong>' + fmtMoney(s.tax) + '</strong></div>'; }).join('');
     });
+  });
+}
+
+function refreshCurrentUser() {
+  get('/api/auth/me', function (data, status) {
+    var el = document.getElementById('current-user');
+    if (data && data.user) {
+      el.style.display = '';
+      el.textContent = data.user.name + ' · ' + data.user.role;
+    } else {
+      el.style.display = 'none';
+    }
   });
 }
 
@@ -792,9 +863,21 @@ document.getElementById('btn-run-automations').onclick = function () {
   });
 };
 document.getElementById('btn-refresh-analytics').onclick = loadAnalytics;
+document.getElementById('btn-apply-analytics-range').onclick = loadAnalytics;
 document.addEventListener('keydown', function (e) {
-  if (e.key === '/' && document.activeElement.tagName !== 'INPUT' && document.activeElement.tagName !== 'SELECT') { e.preventDefault(); document.getElementById('pos-search').focus(); }
+  var tag = document.activeElement ? document.activeElement.tagName : '';
+  var typing = tag === 'INPUT' || tag === 'SELECT' || tag === 'TEXTAREA';
+  if (e.ctrlKey && (e.key === 's' || e.key === 'S')) { e.preventDefault(); document.getElementById('btn-hold-bill').click(); return; }
+  if (e.ctrlKey && e.key === 'Enter') { e.preventDefault(); document.getElementById('place').click(); return; }
+  if (e.key === '?' && !typing) { toggleShortcutsHelp(); return; }
+  if (e.key === '/' && !typing) { e.preventDefault(); document.getElementById('pos-search').focus(); }
 });
+function toggleShortcutsHelp(force) {
+  var el = document.getElementById('shortcuts-help');
+  el.style.display = force != null ? (force ? '' : 'none') : (el.style.display === 'none' ? '' : 'none');
+}
+document.getElementById('btn-shortcuts-help').onclick = function () { toggleShortcutsHelp(); };
+document.getElementById('btn-close-help').onclick = function () { toggleShortcutsHelp(false); };
 document.getElementById('recon-alert-btn').onclick = function () { showTab('audit'); };
 
 document.getElementById('pos-search').oninput = function () {
@@ -845,6 +928,7 @@ document.getElementById('manual-discount').onchange = function () { updateCartPr
 
 document.getElementById('clear-cart').onclick = function () {
   cartQuantities = {};
+  clearCartDraft();
   document.getElementById('coupon').value = '';
   document.getElementById('customer').value = '';
   document.getElementById('customer-select').value = '';
@@ -881,6 +965,7 @@ document.getElementById('place').onclick = function () {
   post('/api/orders', payload, function (status, res) {
     if (status === 201) {
       cartQuantities = {};
+      clearCartDraft();
       msg.className = 'ok';
       msg.innerHTML = '<strong>Order #' + res.id + ' placed!</strong> Ledger Total: ' + fmtMoney(res.total) +
         ' &middot; <a href="/orders/' + res.id + '/invoice" target="_blank">Open GST Invoice &nearr;</a>';
@@ -1055,6 +1140,21 @@ document.getElementById('btn-save-pin').onclick = function () {
   var v = document.getElementById('shop-pin').value;
   try { if (v) sessionStorage.setItem('shopledger-pin', v); else sessionStorage.removeItem('shopledger-pin'); } catch (e) {}
   this.textContent = v ? 'PIN Saved ✓' : 'Unlock';
+  refreshCurrentUser();
+};
+document.getElementById('btn-add-user').onclick = function () {
+  post('/api/users', { name: document.getElementById('user-name').value, pin: document.getElementById('user-pin').value, role: document.getElementById('user-role').value }, function (s, r) {
+    manageMsg(s < 300, s < 300 ? 'User added: ' + r.name + ' (' + r.role + ')' : ((r && r.error) || 'Add failed (admin PIN required)'));
+    document.getElementById('user-pin').value = '';
+    if (s < 300) loadUsersAndBackups();
+  });
+};
+document.getElementById('btn-create-backup').onclick = function () {
+  var key = document.getElementById('admin-key').value || '';
+  post('/api/admin/backups?key=' + encodeURIComponent(key), {}, function (s, r) {
+    manageMsg(s < 300, s < 300 ? 'Snapshot created: ' + r.name : ((r && r.error) || 'Backup failed (check admin key)'));
+    if (s < 300) loadUsersAndBackups();
+  });
 };
 
 // Shop settings (Manage tab)
@@ -1066,12 +1166,14 @@ get('/api/settings', function (d) {
   if (document.getElementById('set-gstin')) document.getElementById('set-gstin').value = s.gstin || '';
   if (document.getElementById('set-address')) document.getElementById('set-address').value = s.address || '';
   if (document.getElementById('set-upi')) document.getElementById('set-upi').value = s.upiId || '';
+  if (document.getElementById('set-prefix')) document.getElementById('set-prefix').value = s.invoicePrefix || '';
 });
 document.getElementById('btn-save-settings').onclick = function () {
   put('/api/settings', {
     name: document.getElementById('set-name').value, phone: document.getElementById('set-phone').value,
     gstin: document.getElementById('set-gstin').value, address: document.getElementById('set-address').value,
-    upiId: document.getElementById('set-upi').value
+    upiId: document.getElementById('set-upi').value,
+    invoicePrefix: document.getElementById('set-prefix').value
   }, function (s, r) {
     manageMsg(s < 300, s < 300 ? 'Shop settings saved (invoices/receipts updated).' : ((r && r.error) || 'Settings failed'));
     loadDashboardSummary();
@@ -1153,6 +1255,13 @@ document.getElementById('btn-pay-supplier').onclick = function () {
 if ('serviceWorker' in navigator) {
   window.addEventListener('load', function () { navigator.serviceWorker.register('/sw.js').catch(function () {}); });
 }
+
+// Restore autosaved cart draft
+try {
+  var draft = JSON.parse(localStorage.getItem('shopledger-cart') || '{}');
+  Object.keys(draft).forEach(function (k) { var v = parseInt(draft[k], 10); if (v > 0) cartQuantities[k] = v; });
+} catch (e) {}
+refreshCurrentUser();
 
 // Initial boot
 loadProducts();

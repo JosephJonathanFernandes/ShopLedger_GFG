@@ -142,6 +142,30 @@ All agent runs are audit-logged (`GET /api/agent/log`).
   Khata aging buckets (`/api/reports/khata-aging`), plus matching agent skills
   (`dead_stock`, `khata_aging`, `inventory_valuation`, `record_purchase_return`).
 
+## v1.6 additions
+
+- **Staff users & PIN roles** — DB users with scrypt-hashed PINs
+  (`POST/PUT /api/users`, Manage-tab panel): cashiers can bill but cannot
+  change settings, product prices, coupons, or admin endpoints (403);
+  the `SHOPLEDGER_PIN` env PIN remains a super-admin fallback. Bootstrap
+  rule: while no admin exists, a signed-in cashier may create the first
+  admin. Signed-in user shown in the topbar (`GET /api/auth/me`); order
+  audit entries are stamped with the user.
+- **Snapshot backups** — on-disk backups next to the DB with 10-file
+  rotation: `POST/GET /api/admin/backups`, `POST /api/admin/backups/:name/restore`
+  (admin key + admin PIN), Manage-tab create/list/restore UI.
+- **Customer credit hold** — deactivate a Khata account
+  (`active:false`) to block further credit billing until reactivated.
+- **Cart autosave** — the POS cart persists in `localStorage` across reloads
+  (cleared on order placement / Clear).
+- **Keyboard shortcuts** — `/` search, `Ctrl+S` hold bill, `Ctrl+Enter`
+  place order, `?` help overlay (plus existing barcode-scanner wedge).
+- **Analytics date range** — from/to inputs drive analytics + GST report/CSV.
+- **Bulk Khata reminders** — agent skill `khata_reminders_all` drafts
+  messages for all 60+ day dues.
+- **Invoice prefix setting** — configurable invoice number prefix
+  (Shop Settings, default `INV-`).
+
 ## Layout
 
 `server.js` mounts routers (`routes/`) over pure logic in `lib/`

@@ -48,8 +48,10 @@ No other scripts exist in `package.json`. Never invent commands.
    bypass them. Audit meaningful mutations with `store.appendAudit`.
 6. **Agent:** mutating skills (`record_expense`, `adjust_stock`,
    `record_purchase`) require explicit confirmation; read-only otherwise.
-7. **Auth:** if `SHOPLEDGER_PIN` is set, mutating `/api/*` needs the
-   `x-shop-pin` header (middleware in `server.js`). Admin export/backup/reset
+7. **Auth:** if `SHOPLEDGER_PIN` is set or DB users exist, mutating `/api/*`
+   needs the `x-shop-pin` header (middleware in `server.js` via `lib/auth.js`):
+   cashiers cannot do admin-only actions (settings, price/coupon edits,
+   deletes, `/api/admin/*`, user creation). Admin export/backup/reset
    additionally need `SHOPLEDGER_ADMIN_KEY`.
 
 ## Environment variables

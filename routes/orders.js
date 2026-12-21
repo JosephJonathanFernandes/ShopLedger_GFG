@@ -163,7 +163,7 @@ router.post('/orders', function (req, res) {
     // A failed Khata charge may have mutated nothing; stock is only reserved on success.
     return res.status(result.status).json({ error: result.error });
   }
-  store.appendAudit(db, 'ORDER_CREATED', 'Order #' + result.order.id + ' (' + result.order.customer + ') Rs.' + result.order.total.toFixed(2));
+  store.appendAudit(db, 'ORDER_CREATED', (req.user ? req.user.name + ' · ' : '') + 'Order #' + result.order.id + ' (' + result.order.customer + ') Rs.' + result.order.total.toFixed(2));
   store.write(db);
   res.status(201).json(result.order);
 });
