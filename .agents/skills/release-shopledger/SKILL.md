@@ -9,13 +9,11 @@ There is no build or lint step; a release is tests + version sync + git.
 
 1. **Check the tree:** `git status --short` and `git log --oneline -3`.
    Confirm `data/db.json` and `node_modules/` are not staged (both gitignored).
-2. **Run the full suite:** `npm test` (must be all passing; currently 45 tests).
+2. **Run the full suite:** `npm test` (must be all passing).
    Also `node --check server.js` and `node --check public/js/app.js`.
-3. **Smoke test over HTTP** with an isolated DB so real data is never touched:
-   start `SHOPLEDGER_DB=<temp-file> PORT=3210 node server.js`, hit
-   `/api/health`, `GET /api/products`, and one mutating flow (create order or
-   expense; include the `x-shop-pin` header if `SHOPLEDGER_PIN` is set).
-   Kill the process and delete the temp DB afterwards.
+3. **Smoke test over HTTP:** run the canonical `scripts/smoke.ps1`
+   (isolated temp DB, auto-cleanup; include the `x-shop-pin` header via
+   `SHOPLEDGER_PIN` env if set). It must print `SMOKE PASSED`.
 4. **Bump the version in both places** (they must never drift):
    - `package.json` → `"version"`
    - the pill in `public/index.html` (`<span class="version-pill">vX.Y.Z</span>`)

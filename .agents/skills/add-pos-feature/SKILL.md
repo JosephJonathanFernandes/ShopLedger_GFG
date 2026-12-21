@@ -31,9 +31,8 @@ Work in this order; reuse existing modules before creating new ones.
    `node:test` + `assert/strict` and an in-memory `baseDb()` factory, following
    `test/features4.test.js`. Cover the failure/edge path, not just the happy path.
 8. **Verify.** Run `npm test` and `node --check` on every changed JS file.
-   For HTTP changes, smoke test: start with `SHOPLEDGER_DB=<temp> PORT=3210 node server.js`,
-   exercise the new endpoints (send `x-shop-pin` header if `SHOPLEDGER_PIN` is set),
-   then kill the process and delete the temp DB.
+   For HTTP changes, run the canonical `scripts/smoke.ps1` (temp DB,
+   auto-cleanup) plus the new endpoints manually if they are not covered by it.
 9. **Release bookkeeping if user-visible:** bump the version in `package.json`
    and the pill in `public/index.html`, add a `README.md` section, then commit
    and push to `origin main` (see `release-shopledger` skill).

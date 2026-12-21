@@ -18,8 +18,7 @@ description: Use when adding, changing, or running tests, or when verifying a ch
   feature gets at least one edge/failure-path test, not only the happy path.
 - Verification commands: `npm test`, plus `node --check <changed-file>.js`
   for `server.js`, `routes/*.js`, `lib/*.js`, and `public/js/app.js`.
-- For route/UI changes, also do a live smoke test: `SHOPLEDGER_DB=<temp> PORT=3210 node server.js`,
-  exercise the flow (`x-shop-pin` header if `SHOPLEDGER_PIN` is set), then kill
-  the process and delete the temp DB.
+- For route/UI changes, also run the canonical smoke test `scripts/smoke.ps1`
+  (temp DB, auto-cleanup; `x-shop-pin` header handled if `SHOPLEDGER_PIN` is set).
 - Report the actual test count and result (`# pass`, `# fail`) — never claim
   success without running the suite.

@@ -1,7 +1,6 @@
 ---
 description: Review staged changes for ShopLedger money, data-safety, and test issues before committing.
 agent: reviewer
-subagent: reviewer
 ---
 
 Review the staged changes — do not edit anything.

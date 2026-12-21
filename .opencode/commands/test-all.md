@@ -5,7 +5,7 @@ agent: feature-builder
 
 Run the verification suite for ShopLedger and report actual results:
 
-1. Run `npm test` (this is `node --test`; ~45 tests in `test/*.test.js`).
+1. Run `npm test` (this is `node --test`; suites live in `test/*.test.js`).
    If $ARGUMENTS names a test file or pattern (e.g. `features4`, `invoice`),
    run only the matching file instead, e.g. `node --test test/features4.test.js`,
    and say so in your report.

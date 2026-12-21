@@ -9,7 +9,7 @@ automations. Single app, no monorepo, no build step. CommonJS throughout
 
 - Install: `npm install`
 - Start: `npm start` (`node server.js`, port 3000 or `$PORT`)
-- Test: `npm test` (= `node --test`, built-in `node:test`, 45 tests)
+- Test: `npm test` (= `node --test`, built-in `node:test`)
 - One test file: `node --test test/agent.test.js`
 - Syntax check: `node --check server.js` / `node --check public/js/app.js`
 
@@ -23,9 +23,9 @@ No other scripts exist in `package.json`. Never invent commands.
   `manage` (CRUD/purchases/suppliers/shifts/held-bills/import/settings),
   `agent` (skills, automations). No calculations here.
 - `lib/` — all business logic: `pricing`, `tax`, `coupons`, `inventory`,
-  `ledger`, `invoice`, `receipt`, `reports`, `manage`, `agent`, `automations`,
-  `auth`, `csv`, `dates`, `store`, `seed` (starter DB copy).
-- `public/` — vanilla SPA, no framework: `index.html`, `js/app.js` (~1000 lines),
+  `ledger`, `orders`, `invoice`, `receipt`, `reports`, `manage`, `agent`,
+  `automations`, `auth`, `csv`, `dates`, `store`, `seed` (starter DB copy).
+- `public/` — vanilla SPA, no framework: `index.html`, `js/app.js` (single file),
   `css/style.css`, PWA `sw.js` + `manifest.webmanifest`.
 - `config.js` — shop info, GST HSN slabs, default coupons (fallback only).
 - `data/db.json` — persistent JSON store, gitignored. `docs/` — diagram only.
@@ -61,8 +61,8 @@ No other scripts exist in `package.json`. Never invent commands.
 
 - Tests live in `test/*.test.js` using `node:test` + `assert/strict` with
   in-memory `baseDb()` factories. Never run tests against real `data/db.json`.
-- For HTTP changes, smoke test with `SHOPLEDGER_DB=<temp> PORT=3210 node server.js`,
-  exercise the endpoints, then kill the process and delete the temp DB.
+- For HTTP changes, run the canonical smoke test `scripts/smoke.ps1`
+  (temp DB, health → order → stock → cancel → analytics, auto-cleanup).
 - Historical seed orders intentionally contain GST mismatches for the
   reconciliation demo — do not "fix" seed totals blindly.
 
@@ -73,8 +73,8 @@ add a README section, run `npm test`, commit concisely, push `origin main`.
 
 ## Gotchas
 
-- On this Windows machine the `npm` shim can be a no-op bash script; if
-  `npm install` produces no `node_modules`, run
-  `node "C:\Program Files\nodejs\node_modules\npm\bin\npm-cli.js" install`.
+- On some Windows setups the `npm` shim is a no-op bash script; if
+  `npm install` produces no `node_modules`, invoke `npm-cli.js` from the
+  Node install directory directly with `node`.
 - `public/js/app.js` is one large vanilla file: reuse its `get/post/put`
   helpers, `fmtMoney`, and existing render functions before adding new ones.
