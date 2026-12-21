@@ -75,6 +75,32 @@ router.post('/purchases', function (req, res) {
   res.status(201).json(r);
 });
 
+// --- Purchase returns (back to supplier) ---
+router.get('/purchase-returns', function (req, res) {
+  var db = store.read();
+  res.json(db.purchaseReturns || []);
+});
+router.post('/purchase-returns', function (req, res) {
+  var db = store.read();
+  var r = manage.recordPurchaseReturn(db, req.body || {});
+  if (!r.ok) return res.status(400).json({ error: r.error });
+  audit(db, 'PURCHASE_RETURN', r.purchaseReturn.name + ' x' + r.purchaseReturn.qty + ' to ' + r.purchaseReturn.supplierName);
+  res.status(201).json(r);
+});
+
+// --- Stock takes ---
+router.get('/stock-takes', function (req, res) {
+  var db = store.read();
+  res.json(db.stockTakes || []);
+});
+router.post('/stock-takes', function (req, res) {
+  var db = store.read();
+  var r = manage.stockTake(db, (req.body || {}).items || []);
+  if (!r.ok) return res.status(400).json({ error: r.error });
+  audit(db, 'STOCK_TAKE', r.stockTake.mismatched + ' mismatched line(s), variance ' + r.stockTake.totalVarianceUnits + ' units');
+  res.status(201).json(r.stockTake);
+});
+
 // --- Returns ---
 router.get('/returns', function (req, res) {
   var db = store.read();
@@ -238,6 +264,22 @@ router.post('/import/products', function (req, res) {
   var result = manage.importProducts(db, records);
   audit(db, 'PRODUCTS_IMPORTED', result.created.length + ' created, ' + result.errors.length + ' errors');
   res.status(201).json({ created: result.created.length, products: result.created, errors: result.errors });
+});
+
+router.post('/import/customers', function (req, res) {
+  var db = store.read();
+  var body = req.body || {};
+  var records;
+  if (body.csv) {
+    records = require('../lib/csv').parseCsv(body.csv).records;
+  } else if (body.rows) {
+    records = body.rows;
+  } else {
+    return res.status(400).json({ error: 'Send {csv: "..."} or {rows: [...]}' });
+  }
+  var result = manage.importCustomers(db, records);
+  audit(db, 'CUSTOMERS_IMPORTED', result.created.length + ' created, ' + result.errors.length + ' errors');
+  res.status(201).json({ created: result.created.length, customers: result.created, errors: result.errors });
 });
 router.get('/settings', function (req, res) {
   var db = store.read();

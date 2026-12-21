@@ -26,6 +26,32 @@ router.get('/reports/gst', function (req, res) {
   res.json(reports.getGstReport(db, { from: req.query.from || '', to: req.query.to || '' }));
 });
 
+router.get('/reports/inventory-valuation', function (req, res) {
+  var db = store.read();
+  res.json(reports.getInventoryValuation(db));
+});
+
+router.get('/reports/dead-stock', function (req, res) {
+  var db = store.read();
+  res.json(reports.getDeadStock(db, req.query.days ? Number(req.query.days) : 90));
+});
+
+router.get('/reports/khata-aging', function (req, res) {
+  var db = store.read();
+  res.json(reports.getKhataAging(db));
+});
+
+// GSTR-style HSN summary CSV for the accountant (from?/to? as DD/MM/YYYY or YYYY-MM-DD).
+router.get('/reports/gst.csv', function (req, res) {
+  var db = store.read();
+  var g = reports.getGstReport(db, { from: req.query.from || '', to: req.query.to || '' });
+  var rows = g.byHsn.map(function (h) { return [h.hsn, h.gstPercent, h.taxable, h.tax]; });
+  rows.push(['TOTAL', '', g.taxableValue, g.totalTax]);
+  res.setHeader('Content-Type', 'text/csv; charset=utf-8');
+  res.setHeader('Content-Disposition', 'attachment; filename="gst-hsn-summary.csv"');
+  res.send(reports.toCsv(['hsn', 'gstPercent', 'taxableValue', 'tax'], rows));
+});
+
 router.get('/reports/pnl', function (req, res) {
   var db = store.read();
   res.json(reports.getPnL(db, { from: req.query.from || '', to: req.query.to || '' }));

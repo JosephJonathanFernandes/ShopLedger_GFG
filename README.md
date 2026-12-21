@@ -123,6 +123,25 @@ All agent runs are audit-logged (`GET /api/agent/log`).
 - **GSTIN validation** on customer create/update; order search also matches
   phone numbers and item names.
 
+## v1.5 additions
+
+- **WhatsApp bill sharing** — "WhatsApp" button in order history and a
+  "Send on WhatsApp" link on the printed invoice (`lib/share.js` normalizes
+  Indian numbers to `wa.me` links with the full bill text prefilled).
+- **Purchase returns** — return stock to a supplier against an original
+  purchase (`POST /api/purchase-returns`): stock deducts (capped at unreturned
+  qty), supplier payable reduces. Manage-tab button + agent skill.
+- **Stock take** — record physical counts (`POST /api/stock-takes`), sets
+  absolute stock, stores per-line variance history. Manage-tab form.
+- **Customer CSV import** — `POST /api/import/customers` (GSTIN-validated),
+  mirroring product import.
+- **GST HSN CSV export** — `GET /api/reports/gst.csv?from&to` (download link
+  in Analytics) for accountant filing.
+- **New reports** — inventory valuation at cost/sell price
+  (`/api/reports/inventory-valuation`), dead stock (`/api/reports/dead-stock?days=90`),
+  Khata aging buckets (`/api/reports/khata-aging`), plus matching agent skills
+  (`dead_stock`, `khata_aging`, `inventory_valuation`, `record_purchase_return`).
+
 ## Layout
 
 `server.js` mounts routers (`routes/`) over pure logic in `lib/`

@@ -340,6 +340,7 @@ function loadOrders() {
         '<a class="btn-link" href="/orders/' + o.id + '/invoice" target="_blank">Invoice &nearr;</a>' +
         ' <a class="btn-link" href="/orders/' + o.id + '/receipt" target="_blank">Receipt</a>' +
         ' <button type="button" class="btn btn-ghost btn-sm" onclick="copyBill(' + o.id + ')">Copy Bill</button>' +
+        ' <button type="button" class="btn btn-ghost btn-sm" onclick="whatsappBill(' + o.id + ')">WhatsApp</button>' +
         cancelBtn +
         '</td>' +
         '</tr>';
@@ -352,6 +353,31 @@ function loadOrders() {
     document.querySelector('#orders tbody').innerHTML = html;
   });
 }
+
+function billTextFor(o) {
+  var lines = ['Bill #' + o.id + ' (' + o.date + ') — ' + (o.customer || 'Walk-in')];
+  (o.items || []).forEach(function (it) { lines.push(it.qty + ' x ' + it.name + ' = ' + fmtMoney(Number(it.qty) * Number(it.price))); });
+  lines.push('Subtotal ' + fmtMoney(o.subtotal) + (o.discount ? ' | Discount -' + fmtMoney(o.discount) : '') + ' | GST ' + fmtMoney(o.tax));
+  lines.push('TOTAL ' + fmtMoney(o.total));
+  return lines.join('\n');
+}
+window.whatsappBill = function (orderId) {
+  var o = (window._ordersCache || []).filter(function (x) { return String(x.id) === String(orderId); })[0];
+  if (!o) return;
+  var phone = String(o.phone || '').replace(/\D/g, '');
+  if (phone.length === 10) phone = '91' + phone;
+  else if (phone.length === 11 && phone[0] === '0') phone = '91' + phone.slice(1);
+  else if (phone.length === 12 && phone.indexOf('91') === 0) { /* ok */ }
+  else {
+    var entered = prompt('Customer WhatsApp number (10-digit mobile):', phone || '');
+    if (!entered) return;
+    phone = entered.replace(/\D/g, '');
+    if (phone.length === 10) phone = '91' + phone;
+    else if (phone.length === 11 && phone[0] === '0') phone = '91' + phone.slice(1);
+    if (!/^91\d{10}$/.test(phone)) { alert('Could not recognise that number.'); return; }
+  }
+  window.open('https://wa.me/' + phone + '?text=' + encodeURIComponent(billTextFor(o)), '_blank');
+};
 
 window.copyBill = function (orderId) {
   var o = (window._ordersCache || []).filter(function (x) { return String(x.id) === String(orderId); })[0];
@@ -669,10 +695,15 @@ function loadShiftsAndSuppliers() {
 function loadManage() {
   loadShiftsAndSuppliers();
   var sel = document.getElementById('pur-product');
-  sel.innerHTML = allProducts.map(function (p) { return '<option value="' + p.id + '">' + p.name + ' (' + p.sku + ')</option>'; }).join('');
+  var stSel = document.getElementById('st-product');
+  var opts = allProducts.map(function (p) { return '<option value="' + p.id + '">' + p.name + ' (' + p.sku + ')</option>'; }).join('');
+  sel.innerHTML = opts;
+  if (stSel) stSel.innerHTML = opts;
   get('/api/purchases', function (d) {
     document.getElementById('purchases-list').innerHTML = (d || []).slice(0, 8).map(function (p) {
-      return '<div class="settlement-card"><div class="settlement-card-top"><span>' + p.name + ' ×' + p.qty + '</span><span>' + fmtMoney(p.total) + '</span></div><div class="settlement-card-sub">' + p.date + ' · ' + (p.supplier || '') + '</div></div>';
+      var ret = p.returnedQty ? ' · returned ' + p.returnedQty : '';
+      return '<div class="settlement-card"><div class="settlement-card-top"><span>' + p.name + ' ×' + p.qty + ret + '</span><span>' + fmtMoney(p.total) + '</span></div><div class="settlement-card-sub">' + p.date + ' · ' + (p.supplier || '') + ' · Purchase #' + p.id + '</div>' +
+        '<button type="button" class="btn btn-ghost btn-sm" onclick="returnPurchase(' + p.id + ')">Return to Supplier</button></div>';
     }).join('') || '<div class="prod-cat">No purchases recorded.</div>';
   });
   get('/api/expenses', function (d) {
@@ -726,7 +757,7 @@ function loadAnalytics() {
     get('/api/reports/gst', function (g) {
       var box = document.getElementById('gst-report-box');
       if (!box || !g) return;
-      box.innerHTML = '<h3 class="sub-heading">GST Filing Summary (' + (g.fiscalYear || '') + ')</h3>' +
+      box.innerHTML = '<h3 class="sub-heading">GST Filing Summary (' + (g.fiscalYear || '') + ') <a href="/api/reports/gst.csv" class="btn-link">Download HSN CSV ↓</a></h3>' +
         '<div class="cart-mini-item"><span>Taxable value (orders ' + g.orderCount + ')</span><strong>' + fmtMoney(g.taxableValue) + '</strong></div>' +
         '<div class="cart-mini-item"><span>CGST</span><strong>' + fmtMoney(g.cgst) + '</strong></div>' +
         '<div class="cart-mini-item"><span>SGST</span><strong>' + fmtMoney(g.sgst) + '</strong></div>' +
@@ -985,6 +1016,34 @@ document.getElementById('btn-day-close').onclick = function () {
 
 window.markNotificationRead = function (id) {
   post('/api/automations/' + id + '/read', {}, function () { loadNotifications(); });
+};
+
+window.returnPurchase = function (purchaseId) {
+  var qty = prompt('Quantity to return to supplier for purchase #' + purchaseId + ':', '1');
+  if (!qty) return;
+  post('/api/purchase-returns', { purchaseId: purchaseId, qty: Number(qty), reason: 'Returned from Manage tab' }, function (s, r) {
+    manageMsg(s < 300, s < 300 ? 'Purchase return recorded — payable reduced.' : ((r && r.error) || 'Return failed'));
+    if (s < 300) { refreshAll(); loadManage(); loadShiftsAndSuppliers(); }
+  });
+};
+document.getElementById('btn-stock-take').onclick = function () {
+  post('/api/stock-takes', { items: [{ id: Number(document.getElementById('st-product').value), physical: Number(document.getElementById('st-physical').value) }] }, function (s, r) {
+    manageMsg(s < 300, s < 300 ? ('Stock take recorded. Variance: ' + r.items[0].variance + ' units (system ' + r.items[0].system + ' → physical ' + r.items[0].physical + ').') : ((r && r.error) || 'Stock take failed'));
+    if (s < 300) refreshAll();
+  });
+};
+document.getElementById('import-customers-file').onchange = function () {
+  var file = this.files && this.files[0];
+  var msg = document.getElementById('import-customers-msg');
+  if (!file) return;
+  var reader = new FileReader();
+  reader.onload = function () {
+    post('/api/import/customers', { csv: String(reader.result) }, function (s, r) {
+      msg.textContent = s === 201 ? ('Imported ' + r.created + ' customer(s)' + (r.errors.length ? '; errors: ' + r.errors.join(' | ') : '')) : ((r && r.error) || 'Import failed');
+      if (s === 201) refreshAll();
+    });
+  };
+  reader.readAsText(file);
 };
 
 // Shop PIN (sent as x-shop-pin header on mutating calls when set server-side)

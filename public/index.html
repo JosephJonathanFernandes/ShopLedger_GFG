@@ -15,7 +15,7 @@
         <div class="brand-logo">SL</div>
         <div>
           <div class="brand-title">
-            ShopLedger <span class="version-pill">v1.4.0</span>
+            ShopLedger <span class="version-pill">v1.5.0</span>
           </div>
           <div class="brand-sub" id="shop-subtitle">Corner Shop Kirana &amp; Wholesale &middot; Sadashiv Peth, Pune</div>
         </div>
@@ -486,6 +486,11 @@
             </div>
             <div class="form-group"><label for="pur-supplier">Supplier</label><input id="pur-supplier" type="text"></div>
             <button type="button" class="btn btn-secondary btn-block" id="btn-purchase">Record Purchase</button>
+            <hr class="divider">
+            <h3 class="sub-heading">Stock Take (Physical Count)</h3>
+            <div class="form-group"><label for="st-product">Product</label><select id="st-product"></select></div>
+            <div class="form-group"><label for="st-physical">Physical Qty Counted</label><input id="st-physical" type="number" min="0" value="0"></div>
+            <button type="button" class="btn btn-ghost btn-block" id="btn-stock-take">Record Stock Take</button>
             <div id="purchases-list" class="settlements-feed"></div>
           </div>
         </div>
@@ -505,6 +510,9 @@
               </div>
               <div class="form-group"><label for="nc-opening">Opening Balance (₹)</label><input id="nc-opening" type="number" min="0" step="0.01" value="0"></div>
               <button type="button" class="btn btn-primary btn-block" id="btn-add-customer">Add Customer</button>
+              <div class="form-group"><label for="import-customers-file">Import Customers CSV</label><input id="import-customers-file" type="file" accept=".csv,text/csv">
+                <div class="field-hint">Columns: name,phone,type,gstin,creditLimit,openingBalance</div></div>
+              <div id="import-customers-msg" class="field-hint"></div>
             </div>
           </div>
 
