@@ -1,29 +1,80 @@
-# Repository Guidelines
+# ShopLedger — Agent Instructions
 
-## Project Structure & Module Organization
+Node.js (≥18) + Express 4 point-of-sale: billing, GST invoicing, inventory,
+Khata credit, suppliers, shifts, loyalty points, and a local agent with
+automations. Single app, no monorepo, no build step. CommonJS throughout
+(`var`, `require`, `exports`), two-space indent, single quotes, semicolons.
 
-ShopLedger is a Node.js and Express point-of-sale application. `server.js` mounts the API routers and serves the browser UI from `public/`. Route handlers live in `routes/`, grouped by products, orders, customers and reports. Business logic lives in `lib/`, including pricing, tax, coupons, inventory, ledger and invoice calculations. `config.js` contains shop settings and rate tables. `data/db.json` is the persistent JSON store. Browser scripts and styles live in `public/js/` and `public/css/`. Architecture documentation lives in `docs/`.
+## Commands (exact — no lint/typecheck/build scripts exist)
 
-## Development Commands
+- Install: `npm install`
+- Start: `npm start` (`node server.js`, port 3000 or `$PORT`)
+- Test: `npm test` (= `node --test`, built-in `node:test`, 45 tests)
+- One test file: `node --test test/agent.test.js`
+- Syntax check: `node --check server.js` / `node --check public/js/app.js`
 
-- `npm install` installs the dependencies listed in `package.json`.
-- `npm start` runs `server.js`, using port 3000 unless `PORT` is set.
-- `npm test` currently exits with an error because no test suite is configured.
+No other scripts exist in `package.json`. Never invent commands.
 
-There is no separate build step.
+## Architecture map
 
-## Coding Style & Naming
+- `server.js` — mounts routers, security headers, optional PIN middleware,
+  optional automation scheduler (`AGENT_SCHEDULE_MS`).
+- `routes/` — HTTP only, thin: `products`, `orders`, `customers`, `reports`,
+  `manage` (CRUD/purchases/suppliers/shifts/held-bills/import/settings),
+  `agent` (skills, automations). No calculations here.
+- `lib/` — all business logic: `pricing`, `tax`, `coupons`, `inventory`,
+  `ledger`, `invoice`, `receipt`, `reports`, `manage`, `agent`, `automations`,
+  `auth`, `csv`, `dates`, `store`, `seed` (starter DB copy).
+- `public/` — vanilla SPA, no framework: `index.html`, `js/app.js` (~1000 lines),
+  `css/style.css`, PWA `sw.js` + `manifest.webmanifest`.
+- `config.js` — shop info, GST HSN slabs, default coupons (fallback only).
+- `data/db.json` — persistent JSON store, gitignored. `docs/` — diagram only.
 
-Match the existing CommonJS modules using `require` and `exports`. Use two-space indentation, single-quoted strings and semicolons. Name files with lowercase names and functions with camelCase, such as `computeTotals`. Keep HTTP handling in routers and reusable calculations in `lib/`.
+## Critical invariants (do not break)
 
-## Testing Guidelines
+1. **Money has one source of truth:** `lib/pricing.js#computeTotals` (coupon →
+   DB coupons override config → per-line discount apportionment → HSN GST →
+   CGST/SGST). `lib/invoice.js` must always match checkout totals; the
+   reconciliation report depends on it. Use `round2` everywhere.
+2. **Never trust client prices:** routes re-resolve product, price (incl.
+   wholesale tier), stock, and coupon server-side from the DB.
+3. **Paired mutations:** stock `reserve` ↔ `release`; Khata charge ↔ reverse;
+   loyalty points earn ↔ claw-back, redeem ↔ refund. Cancel and restore must
+   both keep stock, Khata, and points consistent. Returns credit Khata back.
+4. **Dates:** stored as `DD/MM/YYYY` strings. Never compare/sort them as text —
+   use `lib/dates.js#comparableKey`. Filters accept `YYYY-MM-DD` and normalize.
+5. **Store:** every new collection/counter goes in `lib/store.js#ensureStructure`
+   and in `lib/seed.js` if it holds starter data. Writes are atomic; do not
+   bypass them. Audit meaningful mutations with `store.appendAudit`.
+6. **Agent:** mutating skills (`record_expense`, `adjust_stock`,
+   `record_purchase`) require explicit confirmation; read-only otherwise.
+7. **Auth:** if `SHOPLEDGER_PIN` is set, mutating `/api/*` needs the
+   `x-shop-pin` header (middleware in `server.js`). Admin export/backup/reset
+   additionally need `SHOPLEDGER_ADMIN_KEY`.
 
-No test framework or coverage threshold is configured. When adding tests, prioritize coupon caps, mixed GST slabs, invoice reconciliation, stock changes and Khata limits. Use isolated data so tests cannot overwrite `data/db.json`. Document the runner and update the npm test script when introducing a suite.
+## Environment variables
 
-## Commits & Pull Requests
+`PORT` · `SHOPLEDGER_DB` (override DB path — always use a temp file in tests)
+· `SHOPLEDGER_ADMIN_KEY` · `SHOPLEDGER_PIN` · `AGENT_SCHEDULE_MS` (0 = off)
 
-Git history was unavailable in this checkout. Use concise, descriptive commit messages such as `Fix invoice GST calculation`. In pull requests, explain the change, list verification steps and link related issues. Include screenshots for UI or printable invoice changes.
+## Testing & verification
 
-## Security & Data Handling
+- Tests live in `test/*.test.js` using `node:test` + `assert/strict` with
+  in-memory `baseDb()` factories. Never run tests against real `data/db.json`.
+- For HTTP changes, smoke test with `SHOPLEDGER_DB=<temp> PORT=3210 node server.js`,
+  exercise the endpoints, then kill the process and delete the temp DB.
+- Historical seed orders intentionally contain GST mismatches for the
+  reconciliation demo — do not "fix" seed totals blindly.
 
-Avoid committing credentials or real customer data. Review the hardcoded admin key in `config.js` before deployment. The store rewrites the entire JSON file, so account for concurrent writes and back up data before manual changes.
+## Release checklist
+
+Bump version in **both** `package.json` and the `public/index.html` pill,
+add a README section, run `npm test`, commit concisely, push `origin main`.
+
+## Gotchas
+
+- On this Windows machine the `npm` shim can be a no-op bash script; if
+  `npm install` produces no `node_modules`, run
+  `node "C:\Program Files\nodejs\node_modules\npm\bin\npm-cli.js" install`.
+- `public/js/app.js` is one large vanilla file: reuse its `get/post/put`
+  helpers, `fmtMoney`, and existing render functions before adding new ones.
