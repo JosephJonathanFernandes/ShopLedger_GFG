@@ -36,8 +36,11 @@ function createOrder(db, body) {
   for (var i = 0; i < body.items.length; i++) {
     var p = inventory.find(db.products, body.items[i].id != null ? body.items[i].id : body.items[i].productId);
     if (!p) return { status: 400, error: 'Unknown product ID ' + (body.items[i].id != null ? body.items[i].id : body.items[i].productId) };
-    var q = parseInt(body.items[i].qty, 10);
-    if (!q || q < 1) q = 1;
+    var parsedQ = inventory.parseQty(p, body.items[i].qty != null ? body.items[i].qty : 1);
+    if (!parsedQ.ok) {
+      return { status: 400, error: 'Invalid quantity for ' + p.name + (inventory.isDecimalProduct(p) ? ' (positive number required)' : ' (whole number required)') };
+    }
+    var q = parsedQ.qty;
 
     var existing = null;
     for (var j = 0; j < items.length; j++) if (items[j].id === p.id) existing = items[j];
@@ -139,6 +142,7 @@ function createOrder(db, body) {
   var order = orders.add(db, {
     customer: customerName,
     customerId: customerId,
+    gstin: customer ? (customer.gstin || '') : '',
     paymentMode: effectiveMode,
     payments: payments.length ? payments : null,
     status: orderStatus,

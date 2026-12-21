@@ -52,6 +52,17 @@ router.get('/reports/gst.csv', function (req, res) {
   res.send(reports.toCsv(['hsn', 'gstPercent', 'taxableValue', 'tax'], rows));
 });
 
+router.get('/reports/gstr1.csv', function (req, res) {
+  var db = store.read();
+  var g = reports.getGstr1(db, { from: req.query.from || '', to: req.query.to || '' });
+  var rows = g.rows.map(function (r) {
+    return [r.invoiceNo, r.invoiceDate, r.customer, r.gstin, r.placeOfSupply, r.rate, r.taxableValue, r.taxAmount, r.cgst, r.sgst];
+  });
+  res.setHeader('Content-Type', 'text/csv; charset=utf-8');
+  res.setHeader('Content-Disposition', 'attachment; filename="gstr1-b2b.csv"');
+  res.send(reports.toCsv(['invoiceNo', 'invoiceDate', 'customer', 'gstin', 'placeOfSupply', 'ratePercent', 'taxableValue', 'taxAmount', 'cgst', 'sgst'], rows));
+});
+
 router.get('/reports/pnl', function (req, res) {
   var db = store.read();
   res.json(reports.getPnL(db, { from: req.query.from || '', to: req.query.to || '' }));

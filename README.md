@@ -188,6 +188,27 @@ All agent runs are audit-logged (`GET /api/agent/log`).
   dates/overdue flags in Khata aging and the bulk-reminder skill.
 - **Richer `/health`** — DB counts (incl. archived), open-shift flag, backup count/last time.
 
+## v1.8 additions
+
+- **Decimal / weight quantities** — loose goods sold by weight (`unit: kg/litre/...`
+  or `decimalQty: true`) accept fractional quantities everywhere (orders,
+  purchases, purchase returns, stock-take); discrete items still require whole
+  numbers. POS steppers step 0.5 for weight items.
+- **Supplier statements** — `GET /api/suppliers/:id/statement` (JSON) and a
+  printable HTML statement (`?format=html`, Manage-tab button), plus agent
+  skill `supplier_statement`.
+- **GSTR-1 B2B CSV** — `GET /api/reports/gstr1.csv?from&to`: invoice-wise,
+  slab-wise rows for GSTIN customers (GSTIN snapshotted onto orders at
+  billing), with place-of-supply and CGST/SGST split.
+- **Auth lockout & agent rate limiting** — 5 failed PINs lock a client for
+  5 minutes (429 with retry time); `/api/agent/*` POSTs limited to 60/min.
+- **Daily token numbers** — each order gets a per-day token (shown on the
+  delivery challan) for counter/dispatch queues.
+- **Cash denomination counter** — count notes at shift close in the Manage
+  tab; total fills the counted-cash field for variance calculation.
+- **WhatsApp reminder links** — Khata reminder drafts now carry ready-to-send
+  `wa.me` URLs when the customer phone is known.
+
 ## Layout
 
 `server.js` mounts routers (`routes/`) over pure logic in `lib/`

@@ -126,6 +126,34 @@ router.post('/suppliers', function (req, res) {
   audit(db, 'SUPPLIER_CREATED', r.supplier.name);
   res.status(201).json(r.supplier);
 });
+router.get('/suppliers/:id/statement', function (req, res) {
+  var db = store.read();
+  var stmt = manage.supplierStatement(db, req.params.id);
+  if (!stmt) return res.status(404).json({ error: 'Supplier not found' });
+  if (req.query.format === 'html') {
+    function esc(s) { return String(s == null ? '' : s).replace(/&/g, '&amp;').replace(/</g, '&lt;'); }
+    function money(n) { return 'Rs.' + Number(n || 0).toFixed(2); }
+    var s = stmt.supplier;
+    var pRows = stmt.purchases.map(function (p) {
+      return '<tr><td>' + esc(p.date) + '</td><td>' + esc(p.name) + ' x' + esc(p.qty) + '</td><td class="r">' + money(p.total) + '</td></tr>';
+    }).join('');
+    var payRows = stmt.payments.map(function (p) {
+      return '<tr><td>' + esc(p.date) + '</td><td>Payment (' + esc(p.mode) + ')</td><td class="r">' + money(p.amount) + '</td></tr>';
+    }).join('');
+    var retRows = stmt.purchaseReturns.map(function (r) {
+      return '<tr><td>' + esc(r.date) + '</td><td>Return: ' + esc(r.name) + ' x' + esc(r.qty) + '</td><td class="r">-' + money(r.amount) + '</td></tr>';
+    }).join('');
+    return res.send('<!doctype html><html><head><meta charset="utf-8"><title>Supplier Statement - ' + esc(s.name) + '</title>' +
+      '<style>body{font-family:Arial,sans-serif;margin:32px;color:#0f172a}table{width:100%;border-collapse:collapse;font-size:13px;margin:16px 0}th,td{padding:8px;border-bottom:1px solid #e2e8f0;text-align:left}.r{text-align:right}.bal{font-size:18px;font-weight:700}@media print{button{display:none}}</style></head><body>' +
+      '<h1>Supplier Statement</h1><p><strong>' + esc(s.name) + '</strong>' + (s.phone ? ' · ' + esc(s.phone) : '') + (s.gstin ? ' · GSTIN ' + esc(s.gstin) : '') + '</p>' +
+      '<p class="bal">Balance payable: ' + money(stmt.balance) + '</p>' +
+      '<h3>Purchases</h3><table><tr><th>Date</th><th>Item</th><th class="r">Amount</th></tr>' + pRows + '</table>' +
+      '<h3>Returns to Supplier</h3><table><tr><th>Date</th><th>Item</th><th class="r">Amount</th></tr>' + (retRows || '<tr><td colspan="3">None</td></tr>') + '</table>' +
+      '<h3>Payments Made</h3><table><tr><th>Date</th><th>Item</th><th class="r">Amount</th></tr>' + (payRows || '<tr><td colspan="3">None</td></tr>') + '</table>' +
+      '<button onclick="window.print()">Print</button></body></html>');
+  }
+  res.json(stmt);
+});
 router.post('/suppliers/:id/payments', function (req, res) {
   var db = store.read();
   var r = manage.recordSupplierPayment(db, req.params.id, req.body || {});

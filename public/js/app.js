@@ -53,6 +53,9 @@ function put(url, data, cb) {
   x.send(JSON.stringify(data));
 }
 
+var WEIGHT_UNITS = ['kg', 'g', 'gm', 'gram', 'grams', 'litre', 'liter', 'litres', 'liters', 'l', 'ml'];
+function isWeightUnit(u) { return WEIGHT_UNITS.indexOf(String(u || '').toLowerCase()) !== -1; }
+
 function fmtMoney(n) {
   var val = Number(n || 0);
   return '₹' + val.toFixed(2);
@@ -137,7 +140,7 @@ function renderCatalogTable() {
       '<td class="c">' +
       '<div class="qty-stepper">' +
       '<button type="button" class="qty-btn" onclick="stepQty(' + p.id + ', -1)">-</button>' +
-      '<input type="number" min="0" value="' + curQty + '" id="qty-' + p.id + '" onchange="onQtyInput(' + p.id + ', this.value)">' +
+      '<input type="number" min="0" step="' + (isWeightUnit(p.unit) ? '0.5' : '1') + '" value="' + curQty + '" id="qty-' + p.id + '" onchange="onQtyInput(' + p.id + ', this.value)">' +
       '<button type="button" class="qty-btn" onclick="stepQty(' + p.id + ', 1)">+</button>' +
       '</div>' +
       '</td>' +
@@ -152,8 +155,10 @@ function renderCatalogTable() {
 }
 
 window.stepQty = function (productId, delta) {
-  var current = parseInt(cartQuantities[productId] || 0, 10);
-  var next = Math.max(0, current + delta);
+  var prod = allProducts.filter(function (x) { return String(x.id) === String(productId); })[0];
+  var step = prod && isWeightUnit(prod.unit) ? 0.5 : 1;
+  var current = Number(cartQuantities[productId] || 0);
+  var next = Math.max(0, Math.round((current + delta * step) * 1000) / 1000);
   cartQuantities[productId] = next;
   var input = document.getElementById('qty-' + productId);
   if (input) input.value = next;
@@ -161,8 +166,9 @@ window.stepQty = function (productId, delta) {
 };
 
 window.onQtyInput = function (productId, rawVal) {
-  var val = parseInt(rawVal, 10);
+  var val = Number(rawVal);
   if (isNaN(val) || val < 0) val = 0;
+  val = Math.round(val * 1000) / 1000;
   cartQuantities[productId] = val;
   updateCartPreview();
 };
@@ -171,7 +177,7 @@ function getSelectedCartItems() {
   var items = [];
   for (var i = 0; i < allProducts.length; i++) {
     var p = allProducts[i];
-    var q = parseInt(cartQuantities[p.id] || 0, 10);
+    var q = Number(cartQuantities[p.id] || 0);
     if (q > 0) {
       items.push({
         id: p.id,
@@ -707,7 +713,8 @@ function loadShiftsAndSuppliers() {
       return '<option value="' + s.id + '">' + s.name + '</option>';
     }).join('');
     if (list) list.innerHTML = (d || []).map(function (s) {
-      return '<div class="cart-mini-item"><span>' + s.name + (s.legacy ? ' (from purchases)' : '') + '</span><strong>' + fmtMoney(s.payable) + ' payable</strong></div>';
+      var btn = s.id != null ? ' <button type="button" class="btn btn-ghost btn-sm" onclick="window.open(\'/api/suppliers/' + s.id + '/statement?format=html\',\'_blank\')">Statement</button>' : '';
+      return '<div class="cart-mini-item"><span>' + s.name + (s.legacy ? ' (from purchases)' : '') + '</span><span><strong>' + fmtMoney(s.payable) + ' payable</strong>' + btn + '</span></div>';
     }).join('') || '<div class="prod-cat">No suppliers yet.</div>';
   });
 }
@@ -818,7 +825,7 @@ function loadAnalytics() {
     get('/api/reports/gst' + analyticsQs(), function (g) {
       var box = document.getElementById('gst-report-box');
       if (!box || !g) return;
-      box.innerHTML = '<h3 class="sub-heading">GST Filing Summary (' + (g.fiscalYear || '') + ') <a href="/api/reports/gst.csv' + analyticsQs() + '" class="btn-link">Download HSN CSV ↓</a></h3>' +
+      box.innerHTML = '<h3 class="sub-heading">GST Filing Summary (' + (g.fiscalYear || '') + ') <a href="/api/reports/gst.csv' + analyticsQs() + '" class="btn-link">HSN CSV ↓</a> · <a href="/api/reports/gstr1.csv' + analyticsQs() + '" class="btn-link">GSTR-1 B2B CSV ↓</a></h3>' +
         '<div class="cart-mini-item"><span>Taxable value (orders ' + g.orderCount + ')</span><strong>' + fmtMoney(g.taxableValue) + '</strong></div>' +
         '<div class="cart-mini-item"><span>CGST</span><strong>' + fmtMoney(g.cgst) + '</strong></div>' +
         '<div class="cart-mini-item"><span>SGST</span><strong>' + fmtMoney(g.sgst) + '</strong></div>' +
@@ -1235,6 +1242,19 @@ document.getElementById('btn-open-shift').onclick = function () {
     manageMsg(s < 300, s < 300 ? 'Shift opened.' : ((r && r.error) || 'Failed'));
     loadShiftsAndSuppliers();
   });
+};
+function computeDenominations() {
+  var total = 0;
+  var inputs = document.querySelectorAll('#denom-row input[data-denom]');
+  for (var i = 0; i < inputs.length; i++) {
+    total += Number(inputs[i].getAttribute('data-denom')) * Number(inputs[i].value || 0);
+  }
+  document.getElementById('denom-total').textContent = fmtMoney(total);
+  return total;
+}
+document.getElementById('denom-row').addEventListener('input', computeDenominations);
+document.getElementById('btn-use-denom').onclick = function () {
+  document.getElementById('shift-counted').value = computeDenominations();
 };
 document.getElementById('btn-close-shift').onclick = function () {
   post('/api/shifts/close', { countedCash: document.getElementById('shift-counted').value || null }, function (s, r) {
