@@ -19,6 +19,12 @@ function priceFor(product, customer) {
 // Returns {status, body} instead of writing the response.
 function createOrder(db, body) {
   body = body || {};
+  // Idempotency: a retried submission with the same key returns the original order.
+  var idemKey = body.idempotencyKey ? String(body.idempotencyKey) : '';
+  if (idemKey && db.idempotencyKeys && db.idempotencyKeys[idemKey]) {
+    var existingOrder = orders.get(db, db.idempotencyKeys[idemKey]);
+    if (existingOrder) return { status: 200, order: existingOrder, idempotent: true };
+  }
   if (!body.items || !body.items.length) {
     return { status: 400, error: 'Pick at least one item to place an order' };
   }
@@ -76,9 +82,38 @@ function createOrder(db, body) {
   if (['completed', 'pending'].indexOf(orderStatus) === -1) {
     return { status: 400, error: 'New orders can only be completed or pending' };
   }
-  if (body.amountReceived != null && body.amountReceived !== '' && Number(body.amountReceived) < totals.total && paymentMode !== 'khata') {
+  // Split payments: [{mode, amount}] — cash/upi/card/neft portions.
+  var payments = [];
+  var paymentsSum = 0;
+  if (Array.isArray(body.payments)) {
+    for (var pi = 0; pi < body.payments.length; pi++) {
+      var pm = String((body.payments[pi] || {}).mode || '').toLowerCase();
+      var pa = Math.round(Number(body.payments[pi].amount || 0) * 100) / 100;
+      if (!(pa > 0)) continue;
+      if (['cash', 'upi', 'card', 'neft'].indexOf(pm) === -1) {
+        return { status: 400, error: 'Unsupported split payment mode: ' + pm };
+      }
+      payments.push({ mode: pm, amount: pa });
+      paymentsSum = Math.round((paymentsSum + pa) * 100) / 100;
+    }
+  }
+  if (payments.length) {
+    if (paymentMode === 'khata') {
+      if (paymentsSum > totals.total) return { status: 400, error: 'Part payments exceed the bill total' };
+    } else if (paymentsSum < totals.total) {
+      return { status: 400, error: 'Split payments (Rs.' + paymentsSum + ') are less than the bill total (Rs.' + totals.total + ')' };
+    }
+  } else if (body.amountReceived != null && body.amountReceived !== '' && Number(body.amountReceived) < totals.total && paymentMode !== 'khata') {
     return { status: 400, error: 'Amount received is less than the bill total' };
   }
+  // Compatibility: paymentMode becomes the largest tendered portion.
+  var effectiveMode = paymentMode;
+  if (payments.length && paymentMode !== 'khata') {
+    var best = payments[0];
+    payments.forEach(function (p) { if (p.amount > best.amount) best = p; });
+    effectiveMode = best.mode;
+  }
+  var effectiveReceived = payments.length ? paymentsSum : body.amountReceived;
 
   var customerName = customer ? customer.name : ((body.customer || '').trim() || 'Walk-in');
 
@@ -88,6 +123,10 @@ function createOrder(db, body) {
     }
     var khataRes = ledger.chargeOrderToKhata(db, customerId, totals.total);
     if (!khataRes.ok) return { status: 409, error: khataRes.error };
+    // Part-payments at billing settle immediately against the new debit.
+    payments.forEach(function (p) {
+      ledger.recordSettlement(db, customerId, p.amount, p.mode, 'Part payment at billing');
+    });
   }
 
   // Points are only spent/earned once the order is committed.
@@ -100,7 +139,8 @@ function createOrder(db, body) {
   var order = orders.add(db, {
     customer: customerName,
     customerId: customerId,
-    paymentMode: paymentMode,
+    paymentMode: effectiveMode,
+    payments: payments.length ? payments : null,
     status: orderStatus,
     items: items,
     coupon: rawCoupon,
@@ -111,7 +151,7 @@ function createOrder(db, body) {
     sgst: totals.sgst,
     taxable: totals.taxable,
     total: totals.total,
-    amountReceived: body.amountReceived,
+    amountReceived: effectiveReceived != null && effectiveReceived !== '' ? Number(effectiveReceived) : null,
     notes: body.notes || '',
     phone: body.phone || (customer ? customer.phone : ''),
     pointsEarned: pointsEarned,
@@ -120,6 +160,11 @@ function createOrder(db, body) {
     manualDiscount: manualDiscount,
     shiftId: (function () { try { var cs = require('../lib/manage').currentShift(db); return cs ? cs.id : null; } catch (e) { return null; } })()
   });
+
+  if (idemKey) {
+    if (!db.idempotencyKeys) db.idempotencyKeys = {};
+    db.idempotencyKeys[idemKey] = order.id;
+  }
 
   return { status: 201, order: order };
 }
@@ -163,9 +208,11 @@ router.post('/orders', function (req, res) {
     // A failed Khata charge may have mutated nothing; stock is only reserved on success.
     return res.status(result.status).json({ error: result.error });
   }
-  store.appendAudit(db, 'ORDER_CREATED', (req.user ? req.user.name + ' · ' : '') + 'Order #' + result.order.id + ' (' + result.order.customer + ') Rs.' + result.order.total.toFixed(2));
+  if (!result.idempotent) {
+    store.appendAudit(db, 'ORDER_CREATED', (req.user ? req.user.name + ' · ' : '') + 'Order #' + result.order.id + ' (' + result.order.customer + ') Rs.' + result.order.total.toFixed(2));
+  }
   store.write(db);
-  res.status(201).json(result.order);
+  res.status(result.status || 201).json(result.order);
 });
 
 router.post('/orders/:id/repeat', function (req, res) {
@@ -181,6 +228,7 @@ router.post('/orders/:id/repeat', function (req, res) {
     paymentMode: body.paymentMode || orig.paymentMode,
     status: body.status || 'completed',
     coupon: body.coupon != null ? body.coupon : orig.coupon,
+    idempotencyKey: body.idempotencyKey || '',
     amountReceived: body.amountReceived,
     notes: body.notes || ('Repeated from order #' + orig.id)
   });

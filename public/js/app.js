@@ -238,8 +238,9 @@ function updateCartPreview() {
     window._lastTotal = t.total;
     var amtEl = document.getElementById('amount-received');
     var cdEl = document.getElementById('changedue');
-    if (amtEl && amtEl.value && cdEl) {
-      var diff = Number(amtEl.value) - t.total;
+    var tendered = Number(amtEl && amtEl.value || 0) + Number(document.getElementById('pay-upi').value || 0) + Number(document.getElementById('pay-card').value || 0);
+    if (tendered > 0 && cdEl) {
+      var diff = tendered - t.total;
       cdEl.textContent = diff >= 0 ? 'Change due: ' + fmtMoney(diff) : 'Short by: ' + fmtMoney(-diff);
       cdEl.className = diff >= 0 ? 'field-hint ok' : 'field-hint err';
     }
@@ -330,7 +331,8 @@ function loadOrders() {
       var cancelBtn = st !== 'cancelled'
         ? ' <button type="button" class="btn btn-danger-outline" onclick="cancelOrder(' + o.id + ')">Cancel</button>' +
           ' <button type="button" class="btn btn-ghost btn-sm" onclick="returnOrder(' + o.id + ')">Return</button>' +
-          ' <button type="button" class="btn btn-ghost btn-sm" onclick="repeatOrder(' + o.id + ')">Repeat</button>'
+          ' <button type="button" class="btn btn-ghost btn-sm" onclick="repeatOrder(' + o.id + ')">Repeat</button>' +
+          (st === 'pending' ? ' <a class="btn-link" href="/orders/' + o.id + '/challan" target="_blank">Challan</a>' : '')
         : ' <button type="button" class="btn btn-secondary btn-sm" onclick="restoreOrder(' + o.id + ')">Restore</button>';
 
       html += '<tr>' +
@@ -925,6 +927,14 @@ document.getElementById('customer-select').onchange = function () {
 };
 document.getElementById('redeem-points').onchange = function () { updateCartPreview(); };
 document.getElementById('manual-discount').onchange = function () { updateCartPreview(); };
+document.getElementById('pay-upi').onchange = function () { updateCartPreview(); };
+document.getElementById('pay-card').onchange = function () { updateCartPreview(); };
+
+function newIdempotencyKey() {
+  if (window.crypto && crypto.randomUUID) return crypto.randomUUID();
+  return 'idem-' + Date.now() + '-' + Math.random().toString(16).slice(2);
+}
+var currentIdempotencyKey = newIdempotencyKey();
 
 document.getElementById('clear-cart').onclick = function () {
   cartQuantities = {};
@@ -949,7 +959,14 @@ document.getElementById('place').onclick = function () {
   }
 
   var selectedCustId = document.getElementById('customer-select').value;
+  var splitPayments = [];
+  [['cash', document.getElementById('amount-received').value], ['upi', document.getElementById('pay-upi').value], ['card', document.getElementById('pay-card').value]].forEach(function (pair) {
+    var amt = Number(pair[1] || 0);
+    if (amt > 0) splitPayments.push({ mode: pair[0], amount: amt });
+  });
   var payload = {
+    idempotencyKey: currentIdempotencyKey,
+    payments: splitPayments.length ? splitPayments : null,
     items: items,
     customerId: selectedCustId ? Number(selectedCustId) : null,
     customer: document.getElementById('customer').value,
@@ -963,9 +980,13 @@ document.getElementById('place').onclick = function () {
   };
 
   post('/api/orders', payload, function (status, res) {
-    if (status === 201) {
+    if (status === 201 || status === 200) {
       cartQuantities = {};
       clearCartDraft();
+      currentIdempotencyKey = newIdempotencyKey();
+      document.getElementById('amount-received').value = '';
+      document.getElementById('pay-upi').value = '';
+      document.getElementById('pay-card').value = '';
       msg.className = 'ok';
       msg.innerHTML = '<strong>Order #' + res.id + ' placed!</strong> Ledger Total: ' + fmtMoney(res.total) +
         ' &middot; <a href="/orders/' + res.id + '/invoice" target="_blank">Open GST Invoice &nearr;</a>';
@@ -1041,7 +1062,8 @@ document.getElementById('btn-add-customer').onclick = function () {
   post('/api/customers', {
     name: document.getElementById('nc-name').value, phone: document.getElementById('nc-phone').value,
     type: document.getElementById('nc-type').value, gstin: document.getElementById('nc-gstin').value,
-    creditLimit: document.getElementById('nc-limit').value, openingBalance: document.getElementById('nc-opening').value
+    creditLimit: document.getElementById('nc-limit').value, openingBalance: document.getElementById('nc-opening').value,
+    creditDays: document.getElementById('nc-creditdays').value
   }, function (s, r) { manageMsg(s < 300, s < 300 ? 'Customer added: ' + r.name : (r.error || 'Failed')); if (s < 300) refreshAll(); });
 };
 document.getElementById('btn-expense').onclick = function () {
@@ -1147,6 +1169,16 @@ document.getElementById('btn-add-user').onclick = function () {
     manageMsg(s < 300, s < 300 ? 'User added: ' + r.name + ' (' + r.role + ')' : ((r && r.error) || 'Add failed (admin PIN required)'));
     document.getElementById('user-pin').value = '';
     if (s < 300) loadUsersAndBackups();
+  });
+};
+document.getElementById('btn-archive-orders').onclick = function () {
+  var before = prompt('Archive completed/cancelled orders before this date (YYYY-MM-DD):', '2023-01-01');
+  if (!before) return;
+  if (!confirm('Move old orders to the archive? They leave the order list but totals/reports keep archived counts separate.')) return;
+  var key = document.getElementById('admin-key').value || '';
+  post('/api/admin/archive?key=' + encodeURIComponent(key), { before: before }, function (s, r) {
+    manageMsg(s < 300, s < 300 ? ('Archived ' + r.archived + ' order(s); ' + r.remaining + ' remain.') : ((r && r.error) || 'Archive failed (check admin key)'));
+    if (s < 300) { loadOrders(); loadDashboardSummary(); }
   });
 };
 document.getElementById('btn-create-backup').onclick = function () {

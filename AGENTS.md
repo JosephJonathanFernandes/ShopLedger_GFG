@@ -58,6 +58,7 @@ No other scripts exist in `package.json`. Never invent commands.
 
 `PORT` · `SHOPLEDGER_DB` (override DB path — always use a temp file in tests)
 · `SHOPLEDGER_ADMIN_KEY` · `SHOPLEDGER_PIN` · `AGENT_SCHEDULE_MS` (0 = off)
+· `SHOPLEDGER_WEBHOOK_URL` (POST automation alerts there as JSON; unset = off)
 
 ## Testing & verification
 

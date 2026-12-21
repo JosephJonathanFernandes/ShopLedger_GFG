@@ -15,7 +15,7 @@
         <div class="brand-logo">SL</div>
         <div>
           <div class="brand-title">
-            ShopLedger <span class="version-pill">v1.6.0</span>
+            ShopLedger <span class="version-pill">v1.7.0</span>
           </div>
           <div class="brand-sub" id="shop-subtitle">Corner Shop Kirana &amp; Wholesale &middot; Sadashiv Peth, Pune</div>
         </div>
@@ -208,6 +208,10 @@
                 <label for="order-notes">Notes</label>
                 <input id="order-notes" type="text" placeholder="Optional note">
               </div>
+            </div>
+            <div class="form-row">
+              <div class="form-group"><label for="pay-upi">UPI Amount (₹)</label><input id="pay-upi" type="number" min="0" step="0.01" placeholder="0"></div>
+              <div class="form-group"><label for="pay-card">Card Amount (₹)</label><input id="pay-card" type="number" min="0" step="0.01" placeholder="0"></div>
             </div>
             <div id="changedue" class="field-hint"></div>
             <div class="form-row">
@@ -510,7 +514,10 @@
                 <div class="form-group"><label for="nc-gstin">GSTIN</label><input id="nc-gstin" type="text"></div>
                 <div class="form-group"><label for="nc-limit">Credit Limit (₹)</label><input id="nc-limit" type="number" min="0" value="5000"></div>
               </div>
-              <div class="form-group"><label for="nc-opening">Opening Balance (₹)</label><input id="nc-opening" type="number" min="0" step="0.01" value="0"></div>
+              <div class="form-row">
+                <div class="form-group"><label for="nc-opening">Opening Balance (₹)</label><input id="nc-opening" type="number" min="0" step="0.01" value="0"></div>
+                <div class="form-group"><label for="nc-creditdays">Credit Days</label><input id="nc-creditdays" type="number" min="0" value="30"></div>
+              </div>
               <button type="button" class="btn btn-primary btn-block" id="btn-add-customer">Add Customer</button>
               <div class="form-group"><label for="import-customers-file">Import Customers CSV</label><input id="import-customers-file" type="file" accept=".csv,text/csv">
                 <div class="field-hint">Columns: name,phone,type,gstin,creditLimit,openingBalance</div></div>
@@ -615,6 +622,7 @@
               <div class="form-group"><label for="admin-key">Admin Key</label><input id="admin-key" type="password" placeholder="SHOPLEDGER_ADMIN_KEY"></div>
               <button type="button" class="btn btn-ghost btn-block" id="btn-backup">Download Backup JSON ↓</button>
               <button type="button" class="btn btn-secondary btn-block" id="btn-create-backup">Create Snapshot Backup</button>
+              <button type="button" class="btn btn-ghost btn-block" id="btn-archive-orders">Archive Old Orders…</button>
               <div id="backups-list" class="settlements-feed"></div>
               <button type="button" class="btn btn-danger-outline btn-block" id="btn-reset-db">Reset DB to Starter Data</button>
               <hr class="divider">

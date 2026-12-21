@@ -166,6 +166,28 @@ All agent runs are audit-logged (`GET /api/agent/log`).
 - **Invoice prefix setting** — configurable invoice number prefix
   (Shop Settings, default `INV-`).
 
+## v1.7 additions
+
+- **Split payments** — tender across cash/UPI/card in one bill
+  (`payments: [{mode, amount}]`); `paymentMode` records the largest portion
+  for compatibility, shift cash counts only the cash portion, analytics
+  distributes by tender type. Khata bills accept part-payments at billing
+  that settle immediately against the debit.
+- **Order idempotency** — `idempotencyKey` on order creation: retries return
+  the original order instead of double-billing/double-deducting (the POS
+  generates a fresh key per bill).
+- **Webhook alerts** — set `SHOPLEDGER_WEBHOOK_URL` and automation alerts are
+  POSTed as JSON (manual run and scheduled runs).
+- **Scheduled snapshot backups** — the automation scheduler also creates a
+  backup when the newest snapshot is older than 24h (10-file rotation kept).
+- **Order archiving** — `POST /api/admin/archive` `{before}` moves old
+  completed/cancelled orders out of the live list (pending never archived).
+- **Delivery challan** — printable dispatch note at `/orders/:id/challan`
+  (quantities only, no prices) with signature lines; linked for pending orders.
+- **Credit days & overdue aging** — per-customer `creditDays` drives due
+  dates/overdue flags in Khata aging and the bulk-reminder skill.
+- **Richer `/health`** — DB counts (incl. archived), open-shift flag, backup count/last time.
+
 ## Layout
 
 `server.js` mounts routers (`routes/`) over pure logic in `lib/`

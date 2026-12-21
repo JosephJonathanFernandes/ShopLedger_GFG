@@ -59,13 +59,16 @@ router.get('/automations', function (req, res) {
   res.json({ rules: automations.RULES, notifications: (db.notifications || []).slice(0, 100) });
 });
 
-router.post('/automations/run', function (req, res) {
+router.post('/automations/run', async function (req, res) {
   var db = store.read();
   var result = automations.run(db);
   if (result.created.length) {
     store.appendAudit(db, 'AUTOMATIONS_RUN', result.created.length + ' new notification(s)');
   }
   store.write(db);
+  if (result.created.length) {
+    result.webhook = await require('../lib/webhook').notifyAlerts(db, result.created);
+  }
   res.json(result);
 });
 

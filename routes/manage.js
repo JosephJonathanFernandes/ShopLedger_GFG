@@ -387,6 +387,15 @@ router.post('/admin/backups/:name/restore', function (req, res) {
   res.json({ ok: true, restored: parsed.name });
 });
 
+router.post('/admin/archive', function (req, res) {
+  if (!requireAdmin(req, res)) return;
+  var db = store.read();
+  var r = manage.archiveOrders(db, (req.body || {}).before || '');
+  if (!r.ok) return res.status(400).json({ error: r.error });
+  audit(db, 'ORDERS_ARCHIVED', r.archived + ' order(s) archived before ' + (req.body || {}).before);
+  res.json(r);
+});
+
 router.post('/admin/reset', function (req, res) {
   if (!requireAdmin(req, res)) return;
   var seed = JSON.parse(JSON.stringify(require('../lib/seed')));

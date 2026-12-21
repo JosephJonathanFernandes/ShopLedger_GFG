@@ -35,8 +35,29 @@ app.use(bodyParser.json({ limit: '1mb' }));
 app.use(require('./lib/auth').middleware);
 app.use(express.static(path.join(__dirname, 'public')));
 
-app.get('/health', function (req, res) { res.json({ ok: true, version: require('./package.json').version }); });
-app.get('/api/health', function (req, res) { res.json({ ok: true, version: require('./package.json').version }); });
+function healthHandler(req, res) {
+  var out = { ok: true, version: require('./package.json').version };
+  try {
+    var db = store.read();
+    var backups = require('./lib/backup').listBackups(require('./lib/backup').backupDirFor(store.dbFile));
+    var shift = null;
+    try { shift = require('./lib/manage').currentShift(db); } catch (e) {}
+    out.db = {
+      orders: (db.orders || []).length,
+      archivedOrders: (db.archivedOrders || []).length,
+      products: (db.products || []).length,
+      customers: (db.customers || []).length,
+      users: (db.users || []).length
+    };
+    out.openShift = !!shift;
+    out.backups = { count: backups.length, lastCreatedAt: backups.length ? backups[0].createdAt : null };
+  } catch (e) {
+    out.dbError = String((e && e.message) || e);
+  }
+  res.json(out);
+}
+app.get('/health', healthHandler);
+app.get('/api/health', healthHandler);
 
 app.use('/api', productRoutes);
 app.use('/api', orderRoutes);
@@ -61,6 +82,14 @@ app.get('/orders/:id/receipt', function (req, res) {
   res.send(require('./lib/receipt').render(o));
 });
 
+// Delivery challan (dispatch note, quantities only)
+app.get('/orders/:id/challan', function (req, res) {
+  var db = store.read();
+  var o = orders.get(db, req.params.id);
+  if (!o) return res.status(404).send('Order not found');
+  res.send(require('./lib/challan').render(o));
+});
+
 app.use('/api', function (req, res) { res.status(404).json({ error: 'Not found: ' + req.method + ' ' + req.originalUrl }); });
 app.use(function (err, req, res, next) {
   console.error(err && err.stack || err);
@@ -77,7 +106,13 @@ if (scheduleMs > 0) {
       var created = automations.run(db).created;
       if (created.length) {
         store.appendAudit(db, 'AUTOMATIONS_SCHEDULED', created.length + ' new notification(s)');
-        store.write(db);
+      }
+      var backupLib = require('./lib/backup');
+      var due = backupLib.maybeCreateBackup(db, backupLib.backupDirFor(store.dbFile), 24);
+      if (due.created) store.appendAudit(db, 'BACKUP_SCHEDULED', due.backup.name);
+      if (created.length || due.created) store.write(db);
+      if (created.length) {
+        require('./lib/webhook').notifyAlerts(db, created).catch(function () {});
       }
     } catch (e) { console.error('Automation run failed:', e && e.message); }
   }, scheduleMs);
