@@ -75,6 +75,40 @@ router.post('/purchases', function (req, res) {
   res.status(201).json(r);
 });
 
+// --- Purchase orders ---
+router.get('/purchase-orders', function (req, res) {
+  var db = store.read();
+  res.json(db.purchaseOrders || []);
+});
+router.post('/purchase-orders/from-suggestions', function (req, res) {
+  var db = store.read();
+  var r = manage.createPoFromSuggestions(db, req.body || {});
+  if (!r.ok) return res.status(400).json({ error: r.error });
+  audit(db, 'PO_CREATED', 'PO #' + r.purchaseOrder.id + ' from suggestions (' + r.purchaseOrder.lines.length + ' lines)');
+  res.status(201).json(r.purchaseOrder);
+});
+router.post('/purchase-orders', function (req, res) {
+  var db = store.read();
+  var r = manage.createPurchaseOrder(db, req.body || {});
+  if (!r.ok) return res.status(400).json({ error: r.error });
+  audit(db, 'PO_CREATED', 'PO #' + r.purchaseOrder.id + ' (' + r.purchaseOrder.lines.length + ' lines)');
+  res.status(201).json(r.purchaseOrder);
+});
+router.post('/purchase-orders/:id/status', function (req, res) {
+  var db = store.read();
+  var r = manage.setPurchaseOrderStatus(db, req.params.id, String((req.body || {}).status || '').toLowerCase());
+  if (!r.ok) return res.status(400).json({ error: r.error });
+  audit(db, 'PO_STATUS', 'PO #' + r.purchaseOrder.id + ' -> ' + r.purchaseOrder.status);
+  res.json(r.purchaseOrder);
+});
+router.post('/purchase-orders/:id/receive', function (req, res) {
+  var db = store.read();
+  var r = manage.receivePurchaseOrder(db, req.params.id);
+  if (!r.ok) return res.status(400).json({ error: r.error });
+  audit(db, 'PO_RECEIVED', 'PO #' + r.purchaseOrder.id + ' received (' + r.purchases.length + ' purchases)');
+  res.json(r.purchaseOrder);
+});
+
 // --- Purchase returns (back to supplier) ---
 router.get('/purchase-returns', function (req, res) {
   var db = store.read();
@@ -315,7 +349,7 @@ router.get('/settings', function (req, res) {
 });
 router.put('/settings', function (req, res) {
   var db = store.read();
-  var allowed = ['name', 'tagline', 'address', 'phone', 'gstin', 'stateCode', 'upiId', 'invoicePrefix'];
+  var allowed = ['name', 'tagline', 'address', 'phone', 'gstin', 'stateCode', 'upiId', 'invoicePrefix', 'commissionPercent'];
   allowed.forEach(function (k) { if (req.body && req.body[k] != null) { db.settings[k] = String(req.body[k]); config.shop[k] = String(req.body[k]); } });
   audit(db, 'SETTINGS_UPDATED', 'Shop settings updated');
   res.json({ shop: Object.assign({}, config.shop, db.settings) });
@@ -422,6 +456,16 @@ router.post('/admin/archive', function (req, res) {
   if (!r.ok) return res.status(400).json({ error: r.error });
   audit(db, 'ORDERS_ARCHIVED', r.archived + ' order(s) archived before ' + (req.body || {}).before);
   res.json(r);
+});
+
+router.post('/admin/restore-upload', function (req, res) {
+  if (!requireAdmin(req, res)) return;
+  var incoming = (req.body && req.body.db) || req.body || {};
+  var validated = require('../lib/backup').validateDbData(incoming);
+  if (!validated.ok) return res.status(400).json({ error: validated.error });
+  store.appendAudit(validated.db, 'DB_RESTORED_UPLOAD', 'Database replaced from uploaded JSON by admin');
+  store.write(validated.db);
+  res.json({ ok: true, restoredFrom: 'upload' });
 });
 
 router.post('/admin/reset', function (req, res) {

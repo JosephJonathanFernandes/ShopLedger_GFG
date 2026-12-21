@@ -15,7 +15,7 @@
         <div class="brand-logo">SL</div>
         <div>
           <div class="brand-title">
-            ShopLedger <span class="version-pill">v1.8.0</span>
+            ShopLedger <span class="version-pill">v1.9.0</span>
           </div>
           <div class="brand-sub" id="shop-subtitle">Corner Shop Kirana &amp; Wholesale &middot; Sadashiv Peth, Pune</div>
         </div>
@@ -220,6 +220,16 @@
                 <input id="redeem-points" type="number" min="0" step="1" placeholder="0">
               </div>
               <div class="form-group"><label>Selected customer points</label><div id="cust-points" class="field-hint">Walk-in</div></div>
+            </div>
+            <div class="form-row">
+              <div class="form-group">
+                <label for="order-source">Order Channel</label>
+                <select id="order-source"><option value="counter">Counter</option><option value="phone">Phone</option><option value="whatsapp">WhatsApp</option><option value="online">Online</option></select>
+              </div>
+              <div class="form-group">
+                <label for="delivery-date">Delivery By (pending orders)</label>
+                <input id="delivery-date" type="date">
+              </div>
             </div>
             <div class="form-row">
               <div class="form-group">
@@ -539,6 +549,15 @@
           </div>
 
           <div class="panel" style="margin-bottom:20px">
+            <div class="panel-header"><div><h2 class="panel-title">Purchase Orders</h2><p class="panel-desc">Draft from reorder suggestions, then receive into stock</p></div></div>
+            <div class="drawer-body">
+              <div class="form-group"><label for="po-supplier">Supplier (optional)</label><select id="po-supplier"><option value="">— General / unspecified —</option></select></div>
+              <button type="button" class="btn btn-primary btn-block" id="btn-create-po">Create PO from Reorder Suggestions</button>
+              <div id="po-list" class="settlements-feed"></div>
+            </div>
+          </div>
+
+          <div class="panel" style="margin-bottom:20px">
             <div class="panel-header"><div><h2 class="panel-title">Staff Users &amp; PIN Roles</h2><p class="panel-desc">Cashiers can bill; admins manage settings, prices &amp; backups. Env PIN always works as admin.</p></div></div>
             <div class="drawer-body">
               <div class="form-row">
@@ -606,6 +625,7 @@
               </div>
               <div class="form-group"><label for="set-upi">UPI ID (for pay links)</label><input id="set-upi" type="text" placeholder="shop@okhdfc"></div>
               <div class="form-group"><label for="set-prefix">Invoice Prefix</label><input id="set-prefix" type="text" placeholder="INV-"></div>
+              <div class="form-group"><label for="set-commission">Sales Commission %</label><input id="set-commission" type="number" min="0" step="0.1" placeholder="0"></div>
               <div class="form-group"><label for="set-address">Address</label><input id="set-address" type="text"></div>
               <button type="button" class="btn btn-primary btn-block" id="btn-save-settings">Save Settings</button>
             </div>
@@ -634,6 +654,7 @@
               <a class="btn btn-secondary btn-block" href="/api/reports/export/orders.csv">Orders CSV ↓</a>
               <a class="btn btn-secondary btn-block" href="/api/reports/export/products.csv">Products CSV ↓</a>
               <a class="btn btn-secondary btn-block" href="/api/reports/export/customers.csv">Customers CSV ↓</a>
+              <a class="btn btn-secondary btn-block" href="/api/reports/cash-book.csv">Cash Book CSV ↓</a>
               <div class="form-group"><label for="admin-key">Admin Key</label><input id="admin-key" type="password" placeholder="SHOPLEDGER_ADMIN_KEY"></div>
               <button type="button" class="btn btn-ghost btn-block" id="btn-backup">Download Backup JSON ↓</button>
               <button type="button" class="btn btn-secondary btn-block" id="btn-create-backup">Create Snapshot Backup</button>

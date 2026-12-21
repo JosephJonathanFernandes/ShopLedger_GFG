@@ -209,6 +209,30 @@ All agent runs are audit-logged (`GET /api/agent/log`).
 - **WhatsApp reminder links** — Khata reminder drafts now carry ready-to-send
   `wa.me` URLs when the customer phone is known.
 
+## v1.9 additions
+
+- **Purchase orders** — draft POs manually or generated from reorder
+  suggestions (`POST /api/purchase-orders[/from-suggestions]`), status flow
+  draft → ordered → received/cancelled; receiving books purchases and adds
+  stock (double-receive blocked). Manage-tab panel + confirmation-gated
+  agent skills (`create_purchase_order`, `receive_purchase_order`).
+- **Sales commission** — orders are stamped with the signed-in user
+  (`createdBy`); `commissionPercent` shop setting drives
+  `GET /api/reports/commission` (per-user gross + commission, Analytics box,
+  agent skill `commission_report`).
+- **Cash book** — chronological cash in/out with running balance
+  (`GET /api/reports/cash-book.csv`): cash sales, Khata cash settlements,
+  cash expenses/supplier payments. Khata part-payments count once (via the
+  settlement entry, not the order).
+- **Order source & delivery date** — channel (counter/phone/WhatsApp/online)
+  and optional delivery-by date on POS; shown on the delivery challan.
+- **Overdue dispatch alerts** — automation fires for pending orders past
+  their delivery date.
+- **Cancelled invoice watermark** — cancelled orders' invoices/receipts are
+  stamped void so they can't be misused as tax invoices.
+- **Restore from upload** — `POST /api/admin/restore-upload` replaces the DB
+  from uploaded JSON (structure-validated, admin key required).
+
 ## Layout
 
 `server.js` mounts routers (`routes/`) over pure logic in `lib/`

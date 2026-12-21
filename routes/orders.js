@@ -85,6 +85,14 @@ function createOrder(db, body) {
   if (['completed', 'pending'].indexOf(orderStatus) === -1) {
     return { status: 400, error: 'New orders can only be completed or pending' };
   }
+  var orderSource = (body.source || 'counter').toLowerCase();
+  if (['counter', 'phone', 'whatsapp', 'online'].indexOf(orderSource) === -1) {
+    return { status: 400, error: 'Unsupported order source: ' + orderSource };
+  }
+  var deliveryDate = body.deliveryDate || '';
+  if (deliveryDate && !require('../lib/dates').comparableKey(deliveryDate)) {
+    return { status: 400, error: 'Invalid delivery date: ' + deliveryDate };
+  }
   // Split payments: [{mode, amount}] — cash/upi/card/neft portions.
   var payments = [];
   var paymentsSum = 0;
@@ -162,6 +170,9 @@ function createOrder(db, body) {
     pointsRedeemed: redeemPoints,
     pointsDiscount: pointsDiscount,
     manualDiscount: manualDiscount,
+    createdBy: body.createdBy || '',
+    source: orderSource,
+    deliveryDate: deliveryDate,
     shiftId: (function () { try { var cs = require('../lib/manage').currentShift(db); return cs ? cs.id : null; } catch (e) { return null; } })()
   });
 
@@ -207,7 +218,9 @@ router.get('/orders/:id', function (req, res) {
 
 router.post('/orders', function (req, res) {
   var db = store.read();
-  var result = createOrder(db, req.body || {});
+  var payload = Object.assign({}, req.body || {});
+  if (!payload.createdBy && req.user) payload.createdBy = req.user.name;
+  var result = createOrder(db, payload);
   if (!result.order) {
     // A failed Khata charge may have mutated nothing; stock is only reserved on success.
     return res.status(result.status).json({ error: result.error });
@@ -232,6 +245,9 @@ router.post('/orders/:id/repeat', function (req, res) {
     paymentMode: body.paymentMode || orig.paymentMode,
     status: body.status || 'completed',
     coupon: body.coupon != null ? body.coupon : orig.coupon,
+    createdBy: req.user ? req.user.name : '',
+    source: body.source || orig.source || 'counter',
+    deliveryDate: body.deliveryDate != null ? body.deliveryDate : (orig.deliveryDate || ''),
     idempotencyKey: body.idempotencyKey || '',
     amountReceived: body.amountReceived,
     notes: body.notes || ('Repeated from order #' + orig.id)

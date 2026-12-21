@@ -63,6 +63,22 @@ router.get('/reports/gstr1.csv', function (req, res) {
   res.send(reports.toCsv(['invoiceNo', 'invoiceDate', 'customer', 'gstin', 'placeOfSupply', 'ratePercent', 'taxableValue', 'taxAmount', 'cgst', 'sgst'], rows));
 });
 
+router.get('/reports/commission', function (req, res) {
+  var db = store.read();
+  res.json(reports.getCommission(db, { from: req.query.from || '', to: req.query.to || '' }));
+});
+
+router.get('/reports/cash-book.csv', function (req, res) {
+  var db = store.read();
+  var book = reports.getCashBook(db, { from: req.query.from || '', to: req.query.to || '' });
+  var rows = book.entries.map(function (e) {
+    return [e.date, e.particulars, e.cashIn || '', e.cashOut || '', e.balance];
+  });
+  res.setHeader('Content-Type', 'text/csv; charset=utf-8');
+  res.setHeader('Content-Disposition', 'attachment; filename="cash-book.csv"');
+  res.send(reports.toCsv(['date', 'particulars', 'cashIn', 'cashOut', 'balance'], rows));
+});
+
 router.get('/reports/pnl', function (req, res) {
   var db = store.read();
   res.json(reports.getPnL(db, { from: req.query.from || '', to: req.query.to || '' }));
