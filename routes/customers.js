@@ -12,6 +12,18 @@ router.get('/customers', function (req, res) {
   });
 });
 
+// Per-customer contract prices: PUT {prices: {productId: price|null to remove}}
+router.put('/customers/:id/prices', function (req, res) {
+  var db = store.read();
+  var customer = ledger.findCustomer(db, req.params.id);
+  if (!customer) return res.status(404).json({ error: 'Customer not found' });
+  var result = ledger.setContractPrices(db, req.params.id, ((req.body || {}).prices || {}));
+  if (!result.ok) return res.status(400).json({ error: result.error });
+  store.appendAudit(db, 'CONTRACT_PRICES_SET', customer.name + ' priceList updated');
+  store.write(db);
+  res.json({ customerId: customer.id, name: customer.name, priceList: result.priceList });
+});
+
 router.post('/customers/:id/settle', function (req, res) {
   var db = store.read();
   var body = req.body || {};

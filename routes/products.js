@@ -24,6 +24,8 @@ router.get('/products', function (req, res) {
       wholesalePrice: p.wholesalePrice || null,
       mrp: p.mrp || null,
       barcode: p.barcode || '',
+      active: p.active !== false,
+      offer: p.offer || null,
       stock: p.stock,
       reserved: p.reserved || 0,
       sellable: inventory.getSellableStock(p),
@@ -32,6 +34,10 @@ router.get('/products', function (req, res) {
       reorderLevel: p.reorderLevel || 10
     };
   });
+
+  if (req.query.includeInactive !== '1') {
+    list = list.filter(function (p) { return p.active !== false; });
+  }
 
   if (category && category !== 'all') {
     list = list.filter(function (p) {

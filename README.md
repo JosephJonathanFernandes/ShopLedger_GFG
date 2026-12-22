@@ -272,6 +272,22 @@ All agent runs are audit-logged (`GET /api/agent/log`).
 - **Credit-limit suggestions** — agent skill `credit_suggestion` recommends
   raising/cutting/holding a customer's limit from settlement behaviour.
 
+## v2.2 additions
+
+- **Buy-X-get-Y-free offers** — per-product `offer: {buy, free}`: free units
+  are stamped on the line (`chargeQty`/`freeQty`), pricing/invoice charge
+  only paid units while stock deducts the full quantity. Set via the product
+  form; badge shown in the catalogue.
+- **Per-customer contract pricing** — `priceList` on a customer overrides
+  wholesale/retail at checkout and in live preview
+  (`PUT /api/customers/:id/prices`, 0 removes an entry; Manage-tab form).
+- **Product deactivation** — `DELETE /api/products/:id` soft-deactivates:
+  hidden from the POS catalogue (still visible in Inventory Audit with an
+  Activate/Deactivate toggle for admins) and blocked at checkout; history kept.
+- **Wastage register** — record damaged/expired stock
+  (`POST /api/wastage`, values loss at cost), grouped reporting at
+  `GET /api/reports/wastage`, Manage-tab form + confirmation-gated agent skill.
+
 ## Layout
 
 `server.js` mounts routers (`routes/`) over pure logic in `lib/`

@@ -107,6 +107,7 @@ function renderCatalogTable() {
 
   for (var i = 0; i < allProducts.length; i++) {
     var p = allProducts[i];
+    if (p.active === false) continue;
     if (activeCategory !== 'all' && p.category !== activeCategory) continue;
     if (search) {
       var match = p.name.toLowerCase().indexOf(search) !== -1 ||
@@ -135,7 +136,7 @@ function renderCatalogTable() {
       '<td><div><span class="sku-code">' + p.sku + '</span><span class="prod-name">' + p.name + '</span></div>' +
       '<div class="prod-cat">' + p.category + ' · per ' + (p.unit || 'unit') + (p.barcode ? ' · ▦ ' + p.barcode : '') + '</div></td>' +
       '<td><span class="hsn-badge">HSN ' + p.hsn + '</span><span class="gst-badge">' + p.gstPercent + '% GST</span></td>' +
-      '<td class="r"><strong>' + fmtMoney(p.price) + '</strong>' + (p.wholesalePrice ? '<div class="prod-cat">W: ' + fmtMoney(p.wholesalePrice) + '</div>' : '') + '</td>' +
+      '<td class="r"><strong>' + fmtMoney(p.price) + '</strong>' + (p.wholesalePrice ? '<div class="prod-cat">W: ' + fmtMoney(p.wholesalePrice) + '</div>' : '') + (p.offer ? '<div class="prod-cat" style="color:#15803d;font-weight:700">Buy ' + p.offer.buy + ' Get ' + p.offer.free + ' FREE</div>' : '') + '</td>' +
       '<td class="r">' + stockBadge + reservedNote + '</td>' +
       '<td class="c">' +
       '<div class="qty-stepper">' +
@@ -268,7 +269,7 @@ function updateCartPreview() {
 function buildCategoryPills() {
   var seen = {};
   var cats = [];
-  allProducts.forEach(function (p) { if (!seen[p.category]) { seen[p.category] = 1; cats.push(p.category); } });
+  allProducts.forEach(function (p) { if (p.active === false) return; if (!seen[p.category]) { seen[p.category] = 1; cats.push(p.category); } });
   cats.sort();
   var html = '<button type="button" class="cat-pill' + (activeCategory === 'all' ? ' active' : '') + '" data-cat="all">All Items</button>';
   cats.forEach(function (c) {
@@ -279,7 +280,7 @@ function buildCategoryPills() {
 }
 
 function loadProducts() {
-  get('/api/products', function (data) {
+  get('/api/products?includeInactive=1', function (data) {
     if (!data) return;
     allProducts = data;
     buildCategoryPills();
@@ -307,6 +308,8 @@ function loadCustomersDropdown() {
 
     posSelect.innerHTML = posOpts;
     settleSelect.innerHTML = settleOpts;
+    var ccCust = document.getElementById('cc-customer');
+    if (ccCust) ccCust.innerHTML = customersList.map(function (c) { return '<option value="' + c.id + '">' + c.name + '</option>'; }).join('');
 
     renderKhataTable(data.customers, data.settlements || []);
   });
@@ -528,6 +531,13 @@ window.toggleCustomerActive = function (customerId, makeActive) {
   });
 };
 
+window.toggleProductActive = function (productId, makeActive) {
+  put('/api/products/' + productId, { active: makeActive }, function (s, r) {
+    if (s < 300) loadProducts();
+    else alert((r && r.error) || 'Update failed (admin PIN required)');
+  });
+};
+
 window.prefillSettlement = function (customerId) {
   document.getElementById('settle-customer').value = String(customerId);
   document.getElementById('settle-amount').focus();
@@ -539,7 +549,9 @@ function renderInventoryAuditTable() {
     var p = allProducts[i];
     var sellable = p.sellable != null ? p.sellable : p.stock;
     var health = '<span class="stock-pill in">Healthy</span>';
-    if (sellable === 0) {
+    if (p.active === false) {
+      health = '<span class="stock-pill out">Inactive</span>';
+    } else if (sellable === 0) {
       health = '<span class="stock-pill out">Depleted</span>';
     } else if (sellable <= 2) {
       health = '<span class="stock-pill low">Critical (1-2 Left)</span>';
@@ -558,6 +570,7 @@ function renderInventoryAuditTable() {
       '<td class="r">' + (p.reserved || 0) + '</td>' +
       '<td class="r"><strong>' + sellable + '</strong></td>' +
       '<td>' + health + '</td>' +
+      '<td><button type="button" class="btn btn-ghost btn-sm" onclick="toggleProductActive(' + p.id + ',' + (p.active === false ? 'true' : 'false') + ')">' + (p.active === false ? 'Activate' : 'Deactivate') + '</button></td>' +
       '</tr>';
   }
   document.querySelector('#inventory-audit-table tbody').innerHTML = html;
@@ -813,9 +826,13 @@ function loadManage() {
   loadShiftsAndSuppliers();
   var sel = document.getElementById('pur-product');
   var stSel = document.getElementById('st-product');
+  var wgSel = document.getElementById('wg-product');
+  var ccProdSel = document.getElementById('cc-product');
   var opts = allProducts.map(function (p) { return '<option value="' + p.id + '">' + p.name + ' (' + p.sku + ')</option>'; }).join('');
   sel.innerHTML = opts;
   if (stSel) stSel.innerHTML = opts;
+  if (wgSel) wgSel.innerHTML = opts;
+  if (ccProdSel) ccProdSel.innerHTML = opts;
   get('/api/purchases', function (d) {
     document.getElementById('purchases-list').innerHTML = (d || []).slice(0, 8).map(function (p) {
       var ret = p.returnedQty ? ' · returned ' + p.returnedQty : '';
@@ -1138,6 +1155,7 @@ document.getElementById('btn-add-product').onclick = function () {
     wholesalePrice: document.getElementById('np-wholesale').value || null, barcode: document.getElementById('np-barcode').value || '',
     mrp: document.getElementById('np-mrp').value || null,
     expiryDate: (function () { var v = document.getElementById('np-expiry').value; if (!v) return ''; var p = v.split('-'); return p[2] + '/' + p[1] + '/' + p[0]; })(),
+    offer: (function () { var b = Number(document.getElementById('np-buy').value || 0); var f = Number(document.getElementById('np-free').value || 0); return b > 0 && f > 0 ? { buy: b, free: f } : null; })(),
     reorderLevel: document.getElementById('np-reorder').value
   }, function (s, r) { manageMsg(s < 300, s < 300 ? 'Product added: ' + r.name : (r.error || 'Failed')); if (s < 300) refreshAll(); });
 };
@@ -1240,6 +1258,29 @@ document.getElementById('import-customers-file').onchange = function () {
     });
   };
   reader.readAsText(file);
+};
+
+document.getElementById('btn-contract-price').onclick = function () {
+  var custId = document.getElementById('cc-customer').value;
+  var prodId = document.getElementById('cc-product').value;
+  var price = document.getElementById('cc-price').value;
+  if (!custId || !prodId) { manageMsg(false, 'Select a customer and product first.'); return; }
+  var prices = {};
+  prices[prodId] = price === '' ? 0 : Number(price);
+  put('/api/customers/' + custId + '/prices', { prices: prices }, function (s, r) {
+    manageMsg(s < 300, s < 300 ? 'Contract price saved.' : ((r && r.error) || 'Failed'));
+    if (s < 300) loadCustomersDropdown();
+  });
+};
+document.getElementById('btn-wastage').onclick = function () {
+  post('/api/wastage', {
+    productId: Number(document.getElementById('wg-product').value),
+    qty: Number(document.getElementById('wg-qty').value),
+    reason: document.getElementById('wg-reason').value || 'Damaged/Expired'
+  }, function (s, r) {
+    manageMsg(s < 300, s < 300 ? 'Wastage recorded (value lost ' + fmtMoney(r.wastage.value) + ').' : ((r && r.error) || 'Wastage failed'));
+    if (s < 300) refreshAll();
+  });
 };
 
 // Shop PIN (sent as x-shop-pin header on mutating calls when set server-side)

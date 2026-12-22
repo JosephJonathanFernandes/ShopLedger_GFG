@@ -18,6 +18,11 @@ function isInterstate(customer) {
 }
 
 function priceFor(product, customer) {
+  // Priority: per-customer contract price > wholesale tier > retail price.
+  if (customer && customer.priceList && customer.priceList[String(product.id)] != null) {
+    var contract = Number(customer.priceList[String(product.id)]);
+    if (contract > 0) return contract;
+  }
   if (customer && customer.type === 'Wholesale' && product.wholesalePrice) {
     return Number(product.wholesalePrice);
   }
@@ -45,6 +50,7 @@ function createOrder(db, body) {
   for (var i = 0; i < body.items.length; i++) {
     var p = inventory.find(db.products, body.items[i].id != null ? body.items[i].id : body.items[i].productId);
     if (!p) return { status: 400, error: 'Unknown product ID ' + (body.items[i].id != null ? body.items[i].id : body.items[i].productId) };
+    if (p.active === false) return { status: 400, error: 'Product is inactive: ' + p.name };
     var parsedQ = inventory.parseQty(p, body.items[i].qty != null ? body.items[i].qty : 1);
     if (!parsedQ.ok) {
       return { status: 400, error: 'Invalid quantity for ' + p.name + (inventory.isDecimalProduct(p) ? ' (positive number required)' : ' (whole number required)') };
@@ -62,6 +68,8 @@ function createOrder(db, body) {
       });
     }
   }
+
+  items = inventory.applyOffers(items, db.products);
 
   var stock = inventory.check(db.products, items);
   if (!stock.ok) return { status: 409, error: stock.msg };
@@ -334,3 +342,4 @@ router.post('/orders/:id/cancel', function (req, res) {
 
 module.exports = router;
 module.exports.createOrder = createOrder;
+module.exports.priceFor = priceFor;

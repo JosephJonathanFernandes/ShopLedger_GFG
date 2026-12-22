@@ -109,6 +109,28 @@ router.post('/purchase-orders/:id/receive', function (req, res) {
   res.json(r.purchaseOrder);
 });
 
+// Soft-delete a product (deactivate): history in orders/purchases is preserved.
+router.delete('/products/:id', function (req, res) {
+  var db = store.read();
+  var r = manage.updateProduct(db, req.params.id, { active: false });
+  if (!r.ok) return res.status(404).json({ error: r.error });
+  audit(db, 'PRODUCT_DEACTIVATED', r.product.sku + ' ' + r.product.name);
+  res.json(r.product);
+});
+
+// --- Wastage register ---
+router.get('/wastage', function (req, res) {
+  var db = store.read();
+  res.json(db.wastage || []);
+});
+router.post('/wastage', function (req, res) {
+  var db = store.read();
+  var r = manage.recordWastage(db, req.body || {});
+  if (!r.ok) return res.status(400).json({ error: r.error });
+  audit(db, 'WASTAGE_RECORDED', r.wastage.name + ' x' + r.wastage.qty + ' (' + r.wastage.reason + ')');
+  res.status(201).json(r);
+});
+
 // --- Purchase returns (back to supplier) ---
 router.get('/purchase-returns', function (req, res) {
   var db = store.read();

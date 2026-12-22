@@ -84,6 +84,11 @@ router.get('/reports/dispatch', function (req, res) {
   res.json(reports.getDispatchReport(db, { from: req.query.from || '', to: req.query.to || '' }));
 });
 
+router.get('/reports/wastage', function (req, res) {
+  var db = store.read();
+  res.json(reports.getWastage(db, { from: req.query.from || '', to: req.query.to || '' }));
+});
+
 router.get('/reports/pnl', function (req, res) {
   var db = store.read();
   res.json(reports.getPnL(db, { from: req.query.from || '', to: req.query.to || '' }));
@@ -136,11 +141,13 @@ router.post('/pricing/preview', function (req, res) {
         name: p.name,
         hsn: p.hsn,
         gstRate: p.gstRate,
-        price: (customer && customer.type === 'Wholesale' && p.wholesalePrice) ? Number(p.wholesalePrice) : p.price,
+        price: require('./orders').priceFor(p, customer),
         qty: Number(rawItems[i].qty)
       });
     }
   }
+
+  resolved = require('../lib/inventory').applyOffers(resolved, db.products);
 
   var sub = pricing.subtotal(resolved);
   var code = coupons.normalizeCode(body.coupon);
