@@ -56,11 +56,11 @@ router.get('/reports/gstr1.csv', function (req, res) {
   var db = store.read();
   var g = reports.getGstr1(db, { from: req.query.from || '', to: req.query.to || '' });
   var rows = g.rows.map(function (r) {
-    return [r.invoiceNo, r.invoiceDate, r.customer, r.gstin, r.placeOfSupply, r.rate, r.taxableValue, r.taxAmount, r.cgst, r.sgst];
+    return [r.invoiceNo, r.invoiceDate, r.customer, r.gstin, r.placeOfSupply, r.rate, r.taxableValue, r.taxAmount, r.cgst, r.sgst, r.igst || 0];
   });
   res.setHeader('Content-Type', 'text/csv; charset=utf-8');
   res.setHeader('Content-Disposition', 'attachment; filename="gstr1-b2b.csv"');
-  res.send(reports.toCsv(['invoiceNo', 'invoiceDate', 'customer', 'gstin', 'placeOfSupply', 'ratePercent', 'taxableValue', 'taxAmount', 'cgst', 'sgst'], rows));
+  res.send(reports.toCsv(['invoiceNo', 'invoiceDate', 'customer', 'gstin', 'placeOfSupply', 'ratePercent', 'taxableValue', 'taxAmount', 'cgst', 'sgst', 'igst'], rows));
 });
 
 router.get('/reports/commission', function (req, res) {
@@ -148,7 +148,12 @@ router.post('/pricing/preview', function (req, res) {
     couponStatus = { valid: false, error: 'Select a customer account to redeem points' };
   }
   var manualDisc = Math.round(Math.min(Math.max(0, Number(body.manualDiscount || 0)), Math.max(0, sub - redeem)) * 100) / 100;
-  var totals = pricing.computeTotals(resolved, couponStatus.valid ? code : '', db, redeem + manualDisc);
+  var interstatePreview = false;
+  if (customer && customer.gstin) {
+    var shopState = String(require('../config').shop.stateCode || '').match(/^\d{2}/);
+    interstatePreview = !!(shopState && String(customer.gstin).slice(0, 2).toUpperCase() !== shopState[0]);
+  }
+  var totals = pricing.computeTotals(resolved, couponStatus.valid ? code : '', db, redeem + manualDisc, { interstate: interstatePreview });
 
   res.json({
     totals: totals,

@@ -233,6 +233,26 @@ All agent runs are audit-logged (`GET /api/agent/log`).
 - **Restore from upload** — `POST /api/admin/restore-upload` replaces the DB
   from uploaded JSON (structure-validated, admin key required).
 
+## v2.0 additions
+
+- **Interstate IGST** — when a customer's GSTIN state differs from the shop's
+  state code, checkout (and live preview) charges IGST instead of CGST+SGST;
+  invoices label it, orders stamp `interstate`/`igst`, and the GST report +
+  GSTR-1 CSV split IGST from CGST/SGST. Intra-state behavior is unchanged.
+- **Dispatch workflow** — pending orders can be dispatched with an assignee
+  (`POST /api/orders/:id/dispatch`, pending → dispatched → completed);
+  challan shows assignee, dashboard/automations count dispatched orders as
+  in-flight, overdue-dispatch alerts cover both states. Agent skill
+  `dispatch_order`.
+- **Token in order list** — daily token shown under the order number.
+- **WhatsApp catalogue sharing** — agent skill `share_catalog` and a
+  Manage-tab button build a `wa.me` price-list link from in-stock items.
+- **Audit log CSV** — `GET /api/audit.csv`.
+- **Receipt width setting** — 80mm/58mm thermal format (Shop Settings).
+- **Analytics FY preset** — one click fills the current financial-year range.
+- **Idle PIN lock** — saved PIN clears after 15 minutes without activity.
+- Order search now also matches notes text.
+
 ## Layout
 
 `server.js` mounts routers (`routes/`) over pure logic in `lib/`

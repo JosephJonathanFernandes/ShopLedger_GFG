@@ -5,8 +5,17 @@ var pricing = require('../lib/pricing');
 var coupons = require('../lib/coupons');
 var orders = require('../lib/orders');
 var ledger = require('../lib/ledger');
+var config = require('../config');
 
 var router = express.Router();
+
+// Interstate supply (customer GSTIN state != shop state) attracts IGST, not CGST+SGST.
+function isInterstate(customer) {
+  if (!customer || !customer.gstin) return false;
+  var custState = String(customer.gstin).slice(0, 2).toUpperCase();
+  var m = String(config.shop.stateCode || '').match(/^\d{2}/);
+  return !!(m && custState !== m[0] && /^\d{2}$/.test(custState));
+}
 
 function priceFor(product, customer) {
   if (customer && customer.type === 'Wholesale' && product.wholesalePrice) {
@@ -76,7 +85,8 @@ function createOrder(db, body) {
   }
 
   var manualDiscount = Math.round(Math.min(Math.max(0, Number(body.manualDiscount || 0)), Math.max(0, sub - pointsDiscount)) * 100) / 100;
-  var totals = pricing.computeTotals(items, rawCoupon, db, pointsDiscount + manualDiscount);
+  var interstate = isInterstate(customer);
+  var totals = pricing.computeTotals(items, rawCoupon, db, pointsDiscount + manualDiscount, { interstate: interstate });
   var paymentMode = (body.paymentMode || 'cash').toLowerCase();
   if (['cash', 'upi', 'card', 'khata', 'neft'].indexOf(paymentMode) === -1) {
     return { status: 400, error: 'Unsupported payment mode: ' + paymentMode };
@@ -161,6 +171,8 @@ function createOrder(db, body) {
     tax: totals.tax,
     cgst: totals.cgst,
     sgst: totals.sgst,
+    igst: totals.igst,
+    interstate: totals.interstate,
     taxable: totals.taxable,
     total: totals.total,
     amountReceived: effectiveReceived != null && effectiveReceived !== '' ? Number(effectiveReceived) : null,
@@ -230,6 +242,15 @@ router.post('/orders', function (req, res) {
   }
   store.write(db);
   res.status(result.status || 201).json(result.order);
+});
+
+router.post('/orders/:id/dispatch', function (req, res) {
+  var db = store.read();
+  var result = orders.dispatch(db, req.params.id, (req.body || {}).assignedTo || '');
+  if (!result.ok) return res.status(400).json({ error: result.error });
+  store.appendAudit(db, 'ORDER_DISPATCHED', 'Order #' + result.order.id + ' dispatched' + (result.order.dispatchedTo ? ' to ' + result.order.dispatchedTo : ''));
+  store.write(db);
+  res.json(result.order);
 });
 
 router.post('/orders/:id/repeat', function (req, res) {

@@ -338,11 +338,12 @@ function loadOrders() {
         ? ' <button type="button" class="btn btn-danger-outline" onclick="cancelOrder(' + o.id + ')">Cancel</button>' +
           ' <button type="button" class="btn btn-ghost btn-sm" onclick="returnOrder(' + o.id + ')">Return</button>' +
           ' <button type="button" class="btn btn-ghost btn-sm" onclick="repeatOrder(' + o.id + ')">Repeat</button>' +
-          (st === 'pending' ? ' <a class="btn-link" href="/orders/' + o.id + '/challan" target="_blank">Challan</a>' : '')
+          (st === 'pending' ? ' <a class="btn-link" href="/orders/' + o.id + '/challan" target="_blank">Challan</a>' +
+            ' <button type="button" class="btn btn-ghost btn-sm" onclick="dispatchOrder(' + o.id + ')">Dispatch</button>' : '')
         : ' <button type="button" class="btn btn-secondary btn-sm" onclick="restoreOrder(' + o.id + ')">Restore</button>';
 
       html += '<tr>' +
-        '<td><strong>#' + o.id + '</strong></td>' +
+        '<td><strong>#' + o.id + '</strong>' + (o.token ? '<div class="prod-cat">Token #' + o.token + '</div>' : '') + '</td>' +
         '<td>' + o.date + '</td>' +
         '<td><strong>' + (o.customer || 'Walk-in') + '</strong></td>' +
         '<td style="max-width:260px;font-size:12px;color:#475569">' + itemSummary + '</td>' +
@@ -409,6 +410,18 @@ window.copyBill = function (orderId) {
   if (navigator.clipboard && navigator.clipboard.writeText) {
     navigator.clipboard.writeText(text).then(done, function () { msgEl.className = 'err'; msgEl.textContent = text; });
   } else { msgEl.className = 'err'; msgEl.textContent = text; }
+};
+
+window.dispatchOrder = function (orderId) {
+  var msgEl = document.getElementById('orders-action-msg');
+  var who = prompt('Assign delivery to (name, optional):', '');
+  if (who === null) return;
+  post('/api/orders/' + orderId + '/dispatch', { assignedTo: who }, function (status, res) {
+    if (status === 200) {
+      msgEl.className = 'ok'; msgEl.textContent = 'Order #' + orderId + ' dispatched' + (who ? ' to ' + who : '') + '.';
+      loadOrders();
+    } else { msgEl.className = 'err'; msgEl.textContent = (res && res.error) || 'Dispatch failed'; }
+  });
 };
 
 window.repeatOrder = function (orderId) {
@@ -910,6 +923,21 @@ document.getElementById('btn-run-automations').onclick = function () {
 };
 document.getElementById('btn-refresh-analytics').onclick = loadAnalytics;
 document.getElementById('btn-apply-analytics-range').onclick = loadAnalytics;
+document.getElementById('btn-fy-range').onclick = function () {
+  var now = new Date();
+  var fyStart = now.getMonth() >= 3 ? now.getFullYear() : now.getFullYear() - 1;
+  function fmt(d) { return d.getFullYear() + '-' + ('0' + (d.getMonth() + 1)).slice(-2) + '-' + ('0' + d.getDate()).slice(-2); }
+  document.getElementById('an-from').value = fmt(new Date(fyStart, 3, 1));
+  document.getElementById('an-to').value = fmt(new Date(fyStart + 1, 2, 31));
+  loadAnalytics();
+};
+document.getElementById('btn-share-catalog').onclick = function () {
+  var lines = ['Price List'];
+  allProducts.filter(function (p) { return p.sellable > 0; }).slice(0, 30).forEach(function (p) {
+    lines.push('- ' + p.name + ': ' + fmtMoney(p.price) + ' / ' + (p.unit || 'unit'));
+  });
+  window.open('https://wa.me/?text=' + encodeURIComponent(lines.join('\n')), '_blank');
+};
 document.addEventListener('keydown', function (e) {
   var tag = document.activeElement ? document.activeElement.tagName : '';
   var typing = tag === 'INPUT' || tag === 'SELECT' || tag === 'TEXTAREA';
@@ -1253,6 +1281,7 @@ get('/api/settings', function (d) {
   if (document.getElementById('set-upi')) document.getElementById('set-upi').value = s.upiId || '';
   if (document.getElementById('set-prefix')) document.getElementById('set-prefix').value = s.invoicePrefix || '';
   if (document.getElementById('set-commission')) document.getElementById('set-commission').value = s.commissionPercent || '';
+  if (document.getElementById('set-receiptwidth')) document.getElementById('set-receiptwidth').value = s.receiptWidth === '58mm' ? '58mm' : '80mm';
 });
 document.getElementById('btn-save-settings').onclick = function () {
   put('/api/settings', {
@@ -1260,7 +1289,8 @@ document.getElementById('btn-save-settings').onclick = function () {
     gstin: document.getElementById('set-gstin').value, address: document.getElementById('set-address').value,
     upiId: document.getElementById('set-upi').value,
     invoicePrefix: document.getElementById('set-prefix').value,
-    commissionPercent: document.getElementById('set-commission').value
+    commissionPercent: document.getElementById('set-commission').value,
+    receiptWidth: document.getElementById('set-receiptwidth').value
   }, function (s, r) {
     manageMsg(s < 300, s < 300 ? 'Shop settings saved (invoices/receipts updated).' : ((r && r.error) || 'Settings failed'));
     loadDashboardSummary();
@@ -1355,6 +1385,25 @@ document.getElementById('btn-pay-supplier').onclick = function () {
 if ('serviceWorker' in navigator) {
   window.addEventListener('load', function () { navigator.serviceWorker.register('/sw.js').catch(function () {}); });
 }
+
+// Idle PIN lock: clear the saved PIN after 15 minutes of inactivity.
+(function () {
+  var timer = null;
+  function reset() {
+    clearTimeout(timer);
+    var hasPin = false;
+    try { hasPin = !!sessionStorage.getItem('shopledger-pin'); } catch (e) {}
+    if (!hasPin) return;
+    timer = setTimeout(function () {
+      try { sessionStorage.removeItem('shopledger-pin'); } catch (e) {}
+      location.reload();
+    }, 15 * 60 * 1000);
+  }
+  ['mousedown', 'keydown', 'touchstart'].forEach(function (ev) {
+    document.addEventListener(ev, reset, { passive: true });
+  });
+  reset();
+})();
 
 // Restore autosaved cart draft
 try {

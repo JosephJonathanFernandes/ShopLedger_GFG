@@ -349,7 +349,7 @@ router.get('/settings', function (req, res) {
 });
 router.put('/settings', function (req, res) {
   var db = store.read();
-  var allowed = ['name', 'tagline', 'address', 'phone', 'gstin', 'stateCode', 'upiId', 'invoicePrefix', 'commissionPercent'];
+  var allowed = ['name', 'tagline', 'address', 'phone', 'gstin', 'stateCode', 'upiId', 'invoicePrefix', 'commissionPercent', 'receiptWidth'];
   allowed.forEach(function (k) { if (req.body && req.body[k] != null) { db.settings[k] = String(req.body[k]); config.shop[k] = String(req.body[k]); } });
   audit(db, 'SETTINGS_UPDATED', 'Shop settings updated');
   res.json({ shop: Object.assign({}, config.shop, db.settings) });
@@ -357,6 +357,13 @@ router.put('/settings', function (req, res) {
 router.get('/audit', function (req, res) {
   var db = store.read();
   res.json((db.auditLog || []).slice(0, 100));
+});
+router.get('/audit.csv', function (req, res) {
+  var db = store.read();
+  var rows = (db.auditLog || []).map(function (a) { return [a.ts, a.action, a.details]; });
+  res.setHeader('Content-Type', 'text/csv; charset=utf-8');
+  res.setHeader('Content-Disposition', 'attachment; filename="audit-log.csv"');
+  res.send(require('../lib/reports').toCsv(['timestamp', 'action', 'details'], rows));
 });
 
 // --- CSV exports ---
