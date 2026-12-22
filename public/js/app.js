@@ -1,4 +1,7 @@
 var allProducts = [];
+var ordersPage = 1;
+var ordersPages = 1;
+var ORDERS_LIMIT = 25;
 var cartQuantities = {}; // productId -> qty
 var activeCategory = 'all';
 var customersList = [];
@@ -64,6 +67,8 @@ function fmtMoney(n) {
 function loadDashboardSummary() {
   get('/api/reports/dashboard', function (data) {
     if (!data || !data.summary) return;
+    var upd = document.getElementById('dash-updated');
+    if (upd) upd.textContent = 'Updated ' + new Date().toLocaleTimeString();
     var s = data.summary;
 
     document.getElementById('kpi-revenue').textContent = fmtMoney(s.grossRevenue);
@@ -104,9 +109,15 @@ function loadDashboardSummary() {
 function renderCatalogTable() {
   var search = (document.getElementById('pos-search').value || '').toLowerCase().trim();
   var html = '';
+  var sorted = allProducts.slice();
+  var sortMode = document.getElementById('pos-sort') ? document.getElementById('pos-sort').value : 'default';
+  if (sortMode === 'name') sorted.sort(function (a, b) { return a.name.localeCompare(b.name); });
+  else if (sortMode === 'priceAsc') sorted.sort(function (a, b) { return Number(a.price) - Number(b.price); });
+  else if (sortMode === 'priceDesc') sorted.sort(function (a, b) { return Number(b.price) - Number(a.price); });
+  else if (sortMode === 'stockAsc') sorted.sort(function (a, b) { return Number(a.sellable != null ? a.sellable : a.stock) - Number(b.sellable != null ? b.sellable : b.stock); });
 
-  for (var i = 0; i < allProducts.length; i++) {
-    var p = allProducts[i];
+  for (var i = 0; i < sorted.length; i++) {
+    var p = sorted[i];
     if (p.active === false) continue;
     if (activeCategory !== 'all' && p.category !== activeCategory) continue;
     if (search) {
@@ -191,6 +202,16 @@ function getSelectedCartItems() {
   return items;
 }
 
+var _previewSeq = 0;
+var _previewTimer = null;
+function postPreviewDebounced(payload, cb) {
+  var seq = ++_previewSeq;
+  clearTimeout(_previewTimer);
+  _previewTimer = setTimeout(function () {
+    post('/api/pricing/preview', payload, function (s, r) { if (seq === _previewSeq) cb(s, r); });
+  }, 250);
+}
+
 function saveCartDraft() {
   try { localStorage.setItem('shopledger-cart', JSON.stringify(cartQuantities)); } catch (e) {}
 }
@@ -235,7 +256,7 @@ function updateCartPreview() {
   listEl.innerHTML = miniHtml;
 
   var custSel = document.getElementById('customer-select');
-  post('/api/pricing/preview', { items: items, coupon: couponCode, redeemPoints: Number(document.getElementById('redeem-points').value || 0), manualDiscount: Number(document.getElementById('manual-discount').value || 0), customerId: custSel && custSel.value ? Number(custSel.value) : null }, function (status, res) {
+  postPreviewDebounced({ items: items, coupon: couponCode, redeemPoints: Number(document.getElementById('redeem-points').value || 0), manualDiscount: Number(document.getElementById('manual-discount').value || 0), customerId: custSel && custSel.value ? Number(custSel.value) : null }, function (status, res) {
     if (!res || !res.totals) return;
     var t = res.totals;
     document.getElementById('preview-subtotal').textContent = fmtMoney(t.subtotal);
@@ -324,11 +345,23 @@ function loadOrders() {
   var qs = '?status=' + encodeURIComponent(status) +
     '&search=' + encodeURIComponent(search) +
     '&from=' + encodeURIComponent(from) +
-    '&to=' + encodeURIComponent(to);
+    '&to=' + encodeURIComponent(to) +
+    '&page=' + ordersPage + '&limit=' + ORDERS_LIMIT;
 
   get('/api/orders' + qs, function (data) {
     if (!data) return;
-    window._ordersCache = data;
+    var list = data;
+    if (data.orders) {
+      list = data.orders;
+      ordersPages = data.pages || 1;
+      ordersPage = data.page || ordersPage;
+      var info = document.getElementById('orders-page-info');
+      if (info) info.textContent = 'Page ' + ordersPage + ' of ' + ordersPages + ' · ' + (data.total || list.length) + ' orders';
+      document.getElementById('btn-orders-prev').disabled = ordersPage <= 1;
+      document.getElementById('btn-orders-next').disabled = ordersPage >= ordersPages;
+    }
+    window._ordersCache = list;
+    data = list;
     var html = '';
     for (var i = 0; i < data.length; i++) {
       var o = data[i];
@@ -493,6 +526,12 @@ window.cancelOrder = function (orderId) {
 };
 
 function renderKhataTable(customers, settlements) {
+  var kq = (document.getElementById('khata-search') ? document.getElementById('khata-search').value : '').toLowerCase().trim();
+  if (kq) {
+    customers = customers.filter(function (c) {
+      return String(c.name || '').toLowerCase().indexOf(kq) !== -1 || String(c.phone || '').indexOf(kq) !== -1;
+    });
+  }
   var html = '';
   for (var i = 0; i < customers.length; i++) {
     var c = customers[i];
@@ -508,6 +547,7 @@ function renderKhataTable(customers, settlements) {
       '<td class="r"><strong style="color:' + balColor + '">' + fmtMoney(c.balance) + '</strong></td>' +
       '<td class="r">' + (c.active === false ? '<span class="stock-pill out">ON HOLD</span> ' : '') +
       '<button type="button" class="btn btn-ghost btn-sm" onclick="prefillSettlement(' + c.id + ')">Settle</button> ' +
+      '<button type="button" class="btn btn-ghost btn-sm" onclick="window.open(\'/api/customers/' + c.id + '/statement?format=html\',\'_blank\')">Statement</button> ' +
       '<button type="button" class="btn btn-ghost btn-sm" onclick="toggleCustomerActive(' + c.id + ',' + (c.active === false ? 'true' : 'false') + ')">' + (c.active === false ? 'Activate' : 'Credit Hold') + '</button></td>' +
       '</tr>';
   }
@@ -638,7 +678,7 @@ function showTab(which) {
 
 var pendingAgentAction = null;
 
-function agentBubble(who, text) {
+function agentBubble(who, text, skipSave) {
   var log = document.getElementById('agent-log');
   var div = document.createElement('div');
   div.className = 'settlement-card';
@@ -646,9 +686,27 @@ function agentBubble(who, text) {
     String(text).replace(/</g, '&lt;') + '</div>';
   log.appendChild(div);
   log.scrollTop = log.scrollHeight;
+  if (!skipSave) {
+    try {
+      var hist = JSON.parse(localStorage.getItem('shopledger-agent-chat') || '[]');
+      hist.push({ who: who, text: String(text) });
+      localStorage.setItem('shopledger-agent-chat', JSON.stringify(hist.slice(-40)));
+    } catch (e) {}
+  }
+}
+
+var _agentHistoryRestored = false;
+function restoreAgentHistory() {
+  if (_agentHistoryRestored) return;
+  _agentHistoryRestored = true;
+  try {
+    var hist = JSON.parse(localStorage.getItem('shopledger-agent-chat') || '[]');
+    hist.forEach(function (h) { agentBubble(h.who, h.text, true); });
+  } catch (e) {}
 }
 
 function loadAgentPanel() {
+  restoreAgentHistory();
   get('/api/agent/skills', function (d) {
     if (!d || !d.skills) return;
     document.getElementById('agent-skills').innerHTML = d.skills.map(function (s) {
@@ -681,7 +739,14 @@ function sendAgentMessage(message) {
   if (!message) return;
   agentBubble('You', message);
   document.getElementById('agent-confirm-box').innerHTML = '';
+  var typing = document.createElement('div');
+  typing.id = 'agent-typing';
+  typing.className = 'settlement-card';
+  typing.innerHTML = '<div class="settlement-card-sub">Agent is thinking…</div>';
+  document.getElementById('agent-log').appendChild(typing);
   post('/api/agent/chat', { message: message }, function (status, res) {
+    var t = document.getElementById('agent-typing');
+    if (t) t.remove();
     if (!res) { agentBubble('Agent', 'No response from agent.'); return; }
     agentBubble('Agent' + (res.skill ? ' · ' + res.skill : ''), res.text || res.error || 'Done.');
     if (res.needsConfirmation && res.skill) {
@@ -718,7 +783,8 @@ function loadHeldBills() {
     var el = document.getElementById('held-list');
     if (!el) return;
     el.innerHTML = (d || []).map(function (b) {
-      return '<div class="cart-mini-item"><span>Held #' + b.id + ' · ' + b.customer + ' (' + b.items.length + ' items)</span>' +
+      var est = (b.items || []).reduce(function (s, it) { return s + Number(it.price || 0) * Number(it.qty || 0); }, 0);
+      return '<div class="cart-mini-item"><span>Held #' + b.id + ' · ' + b.customer + ' (' + b.items.length + ' items · ' + fmtMoney(est) + ')</span>' +
         '<button type="button" class="btn btn-ghost btn-sm" onclick="recallBill(' + b.id + ')">Recall</button></div>';
     }).join('') || '<div class="prod-cat">No held bills.</div>';
   });
@@ -988,6 +1054,8 @@ document.getElementById('recon-alert-btn').onclick = function () { showTab('audi
 document.getElementById('pos-search').oninput = function () {
   renderCatalogTable();
 };
+document.getElementById('pos-sort').onchange = function () { renderCatalogTable(); };
+document.getElementById('khata-search').oninput = function () { loadCustomersDropdown(); };
 
 function bindCategoryPills() {
   var catButtons = document.querySelectorAll('#pos-categories .cat-pill');
@@ -1107,7 +1175,14 @@ document.getElementById('place').onclick = function () {
   });
 };
 
+document.getElementById('btn-orders-prev').onclick = function () {
+  if (ordersPage > 1) { ordersPage--; loadOrders(); }
+};
+document.getElementById('btn-orders-next').onclick = function () {
+  if (ordersPage < ordersPages) { ordersPage++; loadOrders(); }
+};
 document.getElementById('btn-filter-orders').onclick = function () {
+  ordersPage = 1;
   loadOrders();
 };
 
@@ -1116,6 +1191,7 @@ document.getElementById('btn-reset-orders').onclick = function () {
   document.getElementById('orders-status').value = 'all';
   document.getElementById('orders-from').value = '';
   document.getElementById('orders-to').value = '';
+  ordersPage = 1;
   loadOrders();
 };
 
@@ -1270,6 +1346,25 @@ document.getElementById('btn-contract-price').onclick = function () {
   put('/api/customers/' + custId + '/prices', { prices: prices }, function (s, r) {
     manageMsg(s < 300, s < 300 ? 'Contract price saved.' : ((r && r.error) || 'Failed'));
     if (s < 300) loadCustomersDropdown();
+  });
+};
+document.getElementById('btn-stock-take-bulk').onclick = function () {
+  var lines = document.getElementById('st-bulk').value.split('\n').map(function (l) { return l.trim(); }).filter(Boolean);
+  var items = [];
+  var errors = [];
+  lines.forEach(function (line) {
+    var parts = line.split(/[,;\s]+/);
+    var ref = parts[0];
+    var qty = Number(parts[1]);
+    var prod = allProducts.filter(function (p) { return String(p.sku).toLowerCase() === String(ref).toLowerCase() || String(p.id) === String(ref); })[0];
+    if (!prod) { errors.push(ref + '?'); return; }
+    if (isNaN(qty) || qty < 0) { errors.push(ref + ' qty?'); return; }
+    items.push({ id: prod.id, physical: qty });
+  });
+  if (!items.length) { manageMsg(false, 'No valid lines. Format per line: SKU,Qty'); return; }
+  post('/api/stock-takes', { items: items }, function (s, r) {
+    manageMsg(s < 300, s < 300 ? ('Bulk stock take recorded: ' + items.length + ' line(s), ' + r.mismatched + ' mismatched' + (errors.length ? '; skipped: ' + errors.join(', ') : '') + '.') : ((r && r.error) || 'Bulk stock take failed'));
+    if (s < 300) refreshAll();
   });
 };
 document.getElementById('btn-wastage').onclick = function () {

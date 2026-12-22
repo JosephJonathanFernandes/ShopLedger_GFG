@@ -15,7 +15,7 @@
         <div class="brand-logo">SL</div>
         <div>
           <div class="brand-title">
-            ShopLedger <span class="version-pill">v2.2.0</span>
+            ShopLedger <span class="version-pill">v2.3.0</span>
           </div>
           <div class="brand-sub" id="shop-subtitle">Corner Shop Kirana &amp; Wholesale &middot; Sadashiv Peth, Pune</div>
         </div>
@@ -60,6 +60,7 @@
         <div class="kpi-foot" id="kpi-stock-sub">0 out of stock &middot; 0 low stock</div>
       </div>
     </section>
+    <div class="prod-cat" id="dash-updated" style="text-align:right;margin:-8px 0 8px"></div>
 
     <!-- Navigation Tabs -->
     <nav class="tabs-bar" id="tabs">
@@ -92,6 +93,13 @@
             </div>
             <div class="search-box">
               <input type="text" id="pos-search" placeholder="Search item, SKU, or HSN...">
+              <select id="pos-sort" title="Sort catalogue" style="margin-left:6px;padding:6px;border:1px solid #cbd5e1;border-radius:6px">
+                <option value="default">Default</option>
+                <option value="name">Name A–Z</option>
+                <option value="priceAsc">Price ↑</option>
+                <option value="priceDesc">Price ↓</option>
+                <option value="stockAsc">Stock ↑</option>
+              </select>
             </div>
           </div>
 
@@ -317,6 +325,11 @@
             <tbody></tbody>
           </table>
         </div>
+        <div style="display:flex;justify-content:space-between;align-items:center;margin-top:12px">
+          <button type="button" class="btn btn-ghost btn-sm" id="btn-orders-prev">← Previous</button>
+          <span class="prod-cat" id="orders-page-info">Page 1</span>
+          <button type="button" class="btn btn-ghost btn-sm" id="btn-orders-next">Next →</button>
+        </div>
       </div>
     </section>
 
@@ -331,6 +344,7 @@
             </div>
           </div>
 
+          <div class="search-box" style="margin-bottom:12px"><input type="text" id="khata-search" placeholder="Search customer name or phone..."></div>
           <div id="khata-msg"></div>
 
           <div class="table-wrap">
@@ -516,6 +530,9 @@
             <div class="form-group"><label for="st-product">Product</label><select id="st-product"></select></div>
             <div class="form-group"><label for="st-physical">Physical Qty Counted</label><input id="st-physical" type="number" min="0" value="0"></div>
             <button type="button" class="btn btn-ghost btn-block" id="btn-stock-take">Record Stock Take</button>
+            <div class="form-group"><label for="st-bulk">Bulk Stock Take (one per line: SKU,Qty)</label>
+              <textarea id="st-bulk" rows="3" placeholder="GRN-001,18&#10;GRN-002,25"></textarea></div>
+            <button type="button" class="btn btn-ghost btn-block" id="btn-stock-take-bulk">Record Bulk Stock Take</button>
             <hr class="divider">
             <h3 class="sub-heading">Record Wastage / Damage</h3>
             <div class="form-group"><label for="wg-product">Product</label><select id="wg-product"></select></div>

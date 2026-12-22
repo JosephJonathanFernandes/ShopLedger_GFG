@@ -286,12 +286,7 @@ router.put('/customers/:id', function (req, res) {
   audit(db, 'CUSTOMER_UPDATED', r.customer.name);
   res.json(r.customer);
 });
-router.get('/customers/:id/statement', function (req, res) {
-  var db = store.read();
-  var s = ledger.getStatement(db, req.params.id);
-  if (!s) return res.status(404).json({ error: 'Customer not found' });
-  res.json(s);
-});
+// (Customer statement JSON/HTML lives in routes/customers.js.)
 
 // --- Order status transitions ---
 router.post('/orders/:id/status', function (req, res) {

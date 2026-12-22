@@ -288,6 +288,28 @@ All agent runs are audit-logged (`GET /api/agent/log`).
   (`POST /api/wastage`, values loss at cost), grouped reporting at
   `GET /api/reports/wastage`, Manage-tab form + confirmation-gated agent skill.
 
+## v2.3 additions (enhancements)
+
+- **Amount in words** — invoice and thermal receipt show the total in
+  Indian-system words (crore/lakh/thousand) via `lib/words.js`.
+- **Printable Khata statements** — `GET /api/customers/:id/statement?format=html`
+  renders a running-balance statement (Print button in the Khata tab).
+  (Also removes a duplicated statement route in `routes/manage.js`.)
+- **Store read cache** — `lib/store.js` caches the parsed DB keyed by file
+  mtime+size and hands out deep clones, so repeated reads skip disk/parse
+  while unwritten mutations can never leak between requests.
+- **POS preview debounce** — live price preview is coalesced (250ms) with
+  stale-response protection, so fast typing/stepping fires one request.
+- **Orders pagination UI** — Prev/Next pager wired to the envelope API
+  (25/page, page info + total).
+- **Catalogue sorting** — sort by name / price / stock in the POS header.
+- **Khata search** — filter accounts by name/phone.
+- **Agent chat persistence** — history saved in `localStorage` (last 40
+  messages, restored on the Agent tab) with a typing indicator.
+- **Bulk stock-take entry** — paste `SKU,Qty` lines (Manage tab) to count
+  many products in one submission.
+- **Held-bill totals** and a **dashboard "last updated" timestamp**.
+
 ## Layout
 
 `server.js` mounts routers (`routes/`) over pure logic in `lib/`

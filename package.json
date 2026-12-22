@@ -1,6 +1,6 @@
 {
   "name": "shopledger",
-  "version": "2.2.0",
+  "version": "2.3.0",
   "description": "Internal wholesale & retail billing, inventory, and khata ledger for Corner Shop",
   "main": "server.js",
   "scripts": {

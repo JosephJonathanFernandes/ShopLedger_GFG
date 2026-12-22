@@ -24,6 +24,16 @@ router.put('/customers/:id/prices', function (req, res) {
   res.json({ customerId: customer.id, name: customer.name, priceList: result.priceList });
 });
 
+router.get('/customers/:id/statement', function (req, res) {
+  var db = store.read();
+  var stmt = ledger.getStatement(db, req.params.id);
+  if (!stmt) return res.status(404).json({ error: 'Customer not found' });
+  if (req.query.format === 'html') {
+    return res.send(ledger.renderStatementHtml(stmt));
+  }
+  res.json(stmt);
+});
+
 router.post('/customers/:id/settle', function (req, res) {
   var db = store.read();
   var body = req.body || {};
