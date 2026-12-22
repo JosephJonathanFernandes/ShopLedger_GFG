@@ -253,6 +253,25 @@ All agent runs are audit-logged (`GET /api/agent/log`).
 - **Idle PIN lock** — saved PIN clears after 15 minutes without activity.
 - Order search now also matches notes text.
 
+## v2.1 additions
+
+- **Email invoices** — `POST /api/orders/:id/email` sends the GST invoice
+  (HTML + text) via SMTP (`SMTP_*` env vars, nodemailer); returns 503 with a
+  clear message when email isn't configured. Customer records now carry an
+  email (POS prompt pre-fills it from the order).
+- **Loyalty tiers** — Bronze 1× / Silver 2× (≥₹10k lifetime billed) /
+  Gold 3× (≥₹50k) points multipliers, stamped on the order and shown in
+  the agent's points answer.
+- **Approval thresholds** — cashiers cannot record expenses over ₹5,000 or
+  give >20% combined (points + manual) discount; admins (or the env PIN) can.
+- **Delivery charges & dispatch payouts** — charge set at billing or at
+  dispatch (added to the bill total, shown on invoice/receipt);
+  `GET /api/reports/dispatch` groups deliveries/charges by assignee.
+- **Purchase expiry stamping** — receiving stock with an expiry date sets the
+  product's earliest expiry automatically.
+- **Credit-limit suggestions** — agent skill `credit_suggestion` recommends
+  raising/cutting/holding a customer's limit from settlement behaviour.
+
 ## Layout
 
 `server.js` mounts routers (`routes/`) over pure logic in `lib/`

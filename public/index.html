@@ -15,7 +15,7 @@
         <div class="brand-logo">SL</div>
         <div>
           <div class="brand-title">
-            ShopLedger <span class="version-pill">v2.0.0</span>
+            ShopLedger <span class="version-pill">v2.1.0</span>
           </div>
           <div class="brand-sub" id="shop-subtitle">Corner Shop Kirana &amp; Wholesale &middot; Sadashiv Peth, Pune</div>
         </div>
@@ -232,6 +232,10 @@
               </div>
             </div>
             <div class="form-row">
+              <div class="form-group">
+                <label for="delivery-charge">Delivery Charge (₹)</label>
+                <input id="delivery-charge" type="number" min="0" step="0.01" placeholder="0">
+              </div>
               <div class="form-group">
                 <label for="manual-discount">Manual Discount (₹)</label>
                 <input id="manual-discount" type="number" min="0" step="0.01" placeholder="0">
@@ -520,6 +524,7 @@
                 <div class="form-group"><label for="nc-phone">Phone</label><input id="nc-phone" type="text"></div>
                 <div class="form-group"><label for="nc-type">Type</label><select id="nc-type"><option>Retail</option><option>Wholesale</option></select></div>
               </div>
+              <div class="form-group"><label for="nc-email">Email (for invoice)</label><input id="nc-email" type="email"></div>
               <div class="form-row">
                 <div class="form-group"><label for="nc-gstin">GSTIN</label><input id="nc-gstin" type="text"></div>
                 <div class="form-group"><label for="nc-limit">Credit Limit (₹)</label><input id="nc-limit" type="number" min="0" value="5000"></div>

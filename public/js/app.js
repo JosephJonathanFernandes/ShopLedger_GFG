@@ -359,6 +359,7 @@ function loadOrders() {
         ' <a class="btn-link" href="/orders/' + o.id + '/receipt" target="_blank">Receipt</a>' +
         ' <button type="button" class="btn btn-ghost btn-sm" onclick="copyBill(' + o.id + ')">Copy Bill</button>' +
         ' <button type="button" class="btn btn-ghost btn-sm" onclick="whatsappBill(' + o.id + ')">WhatsApp</button>' +
+        ' <button type="button" class="btn btn-ghost btn-sm" onclick="emailBill(' + o.id + ')">Email</button>' +
         cancelBtn +
         '</td>' +
         '</tr>';
@@ -412,11 +413,24 @@ window.copyBill = function (orderId) {
   } else { msgEl.className = 'err'; msgEl.textContent = text; }
 };
 
+window.emailBill = function (orderId) {
+  var o = (window._ordersCache || []).filter(function (x) { return String(x.id) === String(orderId); })[0];
+  var to = prompt('Email invoice to:', (o && o.email) || '');
+  if (!to) return;
+  var msgEl = document.getElementById('orders-action-msg');
+  post('/api/orders/' + orderId + '/email', { to: to }, function (status, res) {
+    msgEl.className = status === 200 ? 'ok' : 'err';
+    msgEl.textContent = status === 200 ? 'Invoice emailed to ' + to + '.' : ((res && res.error) || 'Email failed');
+  });
+};
+
 window.dispatchOrder = function (orderId) {
   var msgEl = document.getElementById('orders-action-msg');
   var who = prompt('Assign delivery to (name, optional):', '');
   if (who === null) return;
-  post('/api/orders/' + orderId + '/dispatch', { assignedTo: who }, function (status, res) {
+  var charge = prompt('Delivery charge in Rs (0 if free):', '0');
+  if (charge === null) return;
+  post('/api/orders/' + orderId + '/dispatch', { assignedTo: who, deliveryCharge: Number(charge || 0) }, function (status, res) {
     if (status === 200) {
       msgEl.className = 'ok'; msgEl.textContent = 'Order #' + orderId + ' dispatched' + (who ? ' to ' + who : '') + '.';
       loadOrders();
@@ -1044,6 +1058,7 @@ document.getElementById('place').onclick = function () {
     customer: document.getElementById('customer').value,
     paymentMode: document.getElementById('payment-mode').value,
     source: document.getElementById('order-source').value,
+    deliveryCharge: Number(document.getElementById('delivery-charge').value || 0),
     deliveryDate: document.getElementById('delivery-date').value || '',
     status: document.getElementById('order-status').value,
     coupon: document.getElementById('coupon').value,
@@ -1134,7 +1149,7 @@ document.getElementById('btn-purchase').onclick = function () {
 };
 document.getElementById('btn-add-customer').onclick = function () {
   post('/api/customers', {
-    name: document.getElementById('nc-name').value, phone: document.getElementById('nc-phone').value,
+    name: document.getElementById('nc-name').value, phone: document.getElementById('nc-phone').value, email: document.getElementById('nc-email').value,
     type: document.getElementById('nc-type').value, gstin: document.getElementById('nc-gstin').value,
     creditLimit: document.getElementById('nc-limit').value, openingBalance: document.getElementById('nc-opening').value,
     creditDays: document.getElementById('nc-creditdays').value

@@ -79,6 +79,11 @@ router.get('/reports/cash-book.csv', function (req, res) {
   res.send(reports.toCsv(['date', 'particulars', 'cashIn', 'cashOut', 'balance'], rows));
 });
 
+router.get('/reports/dispatch', function (req, res) {
+  var db = store.read();
+  res.json(reports.getDispatchReport(db, { from: req.query.from || '', to: req.query.to || '' }));
+});
+
 router.get('/reports/pnl', function (req, res) {
   var db = store.read();
   res.json(reports.getPnL(db, { from: req.query.from || '', to: req.query.to || '' }));

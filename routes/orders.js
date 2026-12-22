@@ -85,6 +85,13 @@ function createOrder(db, body) {
   }
 
   var manualDiscount = Math.round(Math.min(Math.max(0, Number(body.manualDiscount || 0)), Math.max(0, sub - pointsDiscount)) * 100) / 100;
+  // Approval threshold: cashiers cannot give >20% (points+manual) discount.
+  if (body.actorRole === 'cashier' && sub > 0 && (pointsDiscount + manualDiscount) / sub > 0.2) {
+    return { status: 403, error: 'Discount over 20% needs an admin PIN' };
+  }
+  var deliveryCharge = body.deliveryCharge != null && body.deliveryCharge !== ''
+    ? Math.round(Math.max(0, Number(body.deliveryCharge) || 0) * 100) / 100 : 0;
+  var customerTier = customer ? ledger.tierForLifetime(customer.totalBilled || 0) : null;
   var interstate = isInterstate(customer);
   var totals = pricing.computeTotals(items, rawCoupon, db, pointsDiscount + manualDiscount, { interstate: interstate });
   var paymentMode = (body.paymentMode || 'cash').toLowerCase();
@@ -118,13 +125,15 @@ function createOrder(db, body) {
       paymentsSum = Math.round((paymentsSum + pa) * 100) / 100;
     }
   }
+  var goodsTotal = totals.total;
+  var grandTotal = Math.round((goodsTotal + deliveryCharge) * 100) / 100;
   if (payments.length) {
     if (paymentMode === 'khata') {
-      if (paymentsSum > totals.total) return { status: 400, error: 'Part payments exceed the bill total' };
-    } else if (paymentsSum < totals.total) {
-      return { status: 400, error: 'Split payments (Rs.' + paymentsSum + ') are less than the bill total (Rs.' + totals.total + ')' };
+      if (paymentsSum > grandTotal) return { status: 400, error: 'Part payments exceed the bill total' };
+    } else if (paymentsSum < grandTotal) {
+      return { status: 400, error: 'Split payments (Rs.' + paymentsSum + ') are less than the bill total (Rs.' + grandTotal + ')' };
     }
-  } else if (body.amountReceived != null && body.amountReceived !== '' && Number(body.amountReceived) < totals.total && paymentMode !== 'khata') {
+  } else if (body.amountReceived != null && body.amountReceived !== '' && Number(body.amountReceived) < grandTotal && paymentMode !== 'khata') {
     return { status: 400, error: 'Amount received is less than the bill total' };
   }
   // Compatibility: paymentMode becomes the largest tendered portion.
@@ -142,7 +151,7 @@ function createOrder(db, body) {
     if (!customerId || !customer) {
       return { status: 400, error: 'Select a registered Khata customer account for credit billing' };
     }
-    var khataRes = ledger.chargeOrderToKhata(db, customerId, totals.total);
+    var khataRes = ledger.chargeOrderToKhata(db, customerId, grandTotal);
     if (!khataRes.ok) return { status: 409, error: khataRes.error };
     // Part-payments at billing settle immediately against the new debit.
     payments.forEach(function (p) {
@@ -150,8 +159,9 @@ function createOrder(db, body) {
     });
   }
 
-  // Points are only spent/earned once the order is committed.
-  var pointsEarned = customer ? ledger.pointsForAmount(totals.total) : 0;
+  // Points are only spent/earned once the order is committed (on goods value,
+  // multiplied by the customer's loyalty tier captured before this order).
+  var pointsEarned = customer ? ledger.pointsForAmount(goodsTotal) * (customerTier ? customerTier.multiplier : 1) : 0;
   if (customer && redeemPoints) ledger.adjustPoints(db, customerId, -redeemPoints);
   if (customer && pointsEarned) ledger.adjustPoints(db, customerId, pointsEarned);
 
@@ -174,10 +184,13 @@ function createOrder(db, body) {
     igst: totals.igst,
     interstate: totals.interstate,
     taxable: totals.taxable,
-    total: totals.total,
+    total: grandTotal,
+    deliveryCharge: deliveryCharge,
     amountReceived: effectiveReceived != null && effectiveReceived !== '' ? Number(effectiveReceived) : null,
     notes: body.notes || '',
     phone: body.phone || (customer ? customer.phone : ''),
+    email: body.email || (customer ? customer.email || '' : ''),
+    pointsTier: customerTier ? customerTier.name : null,
     pointsEarned: pointsEarned,
     pointsRedeemed: redeemPoints,
     pointsDiscount: pointsDiscount,
@@ -232,6 +245,7 @@ router.post('/orders', function (req, res) {
   var db = store.read();
   var payload = Object.assign({}, req.body || {});
   if (!payload.createdBy && req.user) payload.createdBy = req.user.name;
+  if (req.user) payload.actorRole = req.user.role;
   var result = createOrder(db, payload);
   if (!result.order) {
     // A failed Khata charge may have mutated nothing; stock is only reserved on success.
@@ -244,9 +258,23 @@ router.post('/orders', function (req, res) {
   res.status(result.status || 201).json(result.order);
 });
 
+router.post('/orders/:id/email', async function (req, res) {
+  var db = store.read();
+  var o = orders.get(db, req.params.id);
+  if (!o) return res.status(404).json({ error: 'Order not found' });
+  var cust = o.customerId ? ledger.findCustomer(db, o.customerId) : null;
+  var to = (req.body || {}).to || o.email || (cust && cust.email) || '';
+  if (!to) return res.status(400).json({ error: 'No email address: pass {to} or add an email to the customer' });
+  var result = await require('../lib/mailer').sendInvoiceEmail(o, to, null, db);
+  if (!result.ok) return res.status(result.error && result.error.indexOf('not configured') !== -1 ? 503 : 400).json({ error: result.error });
+  store.appendAudit(db, 'INVOICE_EMAILED', 'Order #' + o.id + ' emailed to ' + to);
+  store.write(db);
+  res.json(result);
+});
+
 router.post('/orders/:id/dispatch', function (req, res) {
   var db = store.read();
-  var result = orders.dispatch(db, req.params.id, (req.body || {}).assignedTo || '');
+  var result = orders.dispatch(db, req.params.id, (req.body || {}).assignedTo || '', (req.body || {}).deliveryCharge);
   if (!result.ok) return res.status(400).json({ error: result.error });
   store.appendAudit(db, 'ORDER_DISPATCHED', 'Order #' + result.order.id + ' dispatched' + (result.order.dispatchedTo ? ' to ' + result.order.dispatchedTo : ''));
   store.write(db);
