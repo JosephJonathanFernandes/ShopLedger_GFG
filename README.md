@@ -310,6 +310,30 @@ All agent runs are audit-logged (`GET /api/agent/log`).
   many products in one submission.
 - **Held-bill totals** and a **dashboard "last updated" timestamp**.
 
+## v2.4 additions
+
+- **Auto purchase-order drafts** — when a scheduled/manual automation run
+  raises new low-stock alerts and no open PO exists, a draft PO is created
+  from reorder suggestions (with its own notification; never duplicated
+  while one is open).
+- **Payment idempotency** — Khata settlements and supplier payments accept
+  `idempotencyKey`: retries return the original entry instead of
+  double-posting (POS buttons generate a key per attempt).
+- **Purchase-order email** — `POST /api/purchase-orders/:id/email` sends the
+  PO text to the supplier (falls back to the supplier's email on file);
+  email endpoints are rate-limited (10/min).
+- **Held-bill pruning** — automation runs drop parked bills older than 7 days.
+- **Birthday alerts** — customer DOBs (new field, form + CSV import) trigger
+  a birthday automation on the day.
+- **Price-hike approval** — cashiers may edit prices up to +10%; larger hikes
+  need an admin PIN (small edits remain allowed).
+- **Day-close webhook** — recording a day close POSTs a `day_close` event to
+  `SHOPLEDGER_WEBHOOK_URL` when configured.
+- **Negative-balance display** — advances (overpaid Khata) show as
+  "Advance ₹x" instead of a negative amount; `fmtMoney` handles negatives.
+- GSTIN remains format-validated only (existing seed/sample GSTINs are not
+  checksum-valid, so checksum enforcement was deliberately not added).
+
 ## Layout
 
 `server.js` mounts routers (`routes/`) over pure logic in `lib/`

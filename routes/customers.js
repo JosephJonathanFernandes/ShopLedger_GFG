@@ -44,7 +44,8 @@ router.post('/customers/:id/settle', function (req, res) {
     req.params.id,
     body.amount,
     body.mode || 'upi',
-    body.note || ''
+    body.note || '',
+    body.idempotencyKey || ''
   );
 
   if (!result.ok) {
@@ -58,7 +59,7 @@ router.post('/customers/:id/settle', function (req, res) {
   );
   store.write(db);
 
-  res.status(201).json(result);
+  res.status(result.idempotent ? 200 : 201).json(result);
 });
 
 module.exports = router;

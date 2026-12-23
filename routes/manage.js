@@ -101,6 +101,19 @@ router.post('/purchase-orders/:id/status', function (req, res) {
   audit(db, 'PO_STATUS', 'PO #' + r.purchaseOrder.id + ' -> ' + r.purchaseOrder.status);
   res.json(r.purchaseOrder);
 });
+router.post('/purchase-orders/:id/email', async function (req, res) {
+  var db = store.read();
+  var po = manage.findPurchaseOrder(db, req.params.id);
+  if (!po) return res.status(404).json({ error: 'Purchase order not found' });
+  var sup = po.supplierId ? manage.findSupplier(db, po.supplierId) : null;
+  var to = (req.body || {}).to || (sup && sup.email) || '';
+  if (!to) return res.status(400).json({ error: 'No email address: pass {to} or add an email to the supplier' });
+  var result = await require('../lib/mailer').sendPurchaseOrderEmail(po, to, null);
+  if (!result.ok) return res.status(result.error && result.error.indexOf('not configured') !== -1 ? 503 : 400).json({ error: result.error });
+  store.appendAudit(db, 'PO_EMAILED', 'PO #' + po.id + ' emailed to ' + to);
+  store.write(db);
+  res.json(result);
+});
 router.post('/purchase-orders/:id/receive', function (req, res) {
   var db = store.read();
   var r = manage.receivePurchaseOrder(db, req.params.id);
@@ -214,8 +227,8 @@ router.post('/suppliers/:id/payments', function (req, res) {
   var db = store.read();
   var r = manage.recordSupplierPayment(db, req.params.id, req.body || {});
   if (!r.ok) return res.status(400).json({ error: r.error });
-  audit(db, 'SUPPLIER_PAID', r.payment.supplierName + ' Rs.' + r.payment.amount);
-  res.status(201).json(r.payment);
+  if (!r.idempotent) audit(db, 'SUPPLIER_PAID', r.payment.supplierName + ' Rs.' + r.payment.amount);
+  res.status(r.idempotent ? 200 : 201).json(r.payment);
 });
 
 // --- Held bills ---

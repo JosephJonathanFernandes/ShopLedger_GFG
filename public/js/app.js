@@ -61,7 +61,7 @@ function isWeightUnit(u) { return WEIGHT_UNITS.indexOf(String(u || '').toLowerCa
 
 function fmtMoney(n) {
   var val = Number(n || 0);
-  return '₹' + val.toFixed(2);
+  return (val < 0 ? '-' : '') + '₹' + Math.abs(val).toFixed(2);
 }
 
 function loadDashboardSummary() {
@@ -544,7 +544,7 @@ function renderKhataTable(customers, settlements) {
       '<td class="r">' + fmtMoney(c.openingBalance) + '</td>' +
       '<td class="r">' + fmtMoney(c.totalBilled) + '</td>' +
       '<td class="r">' + fmtMoney(c.totalSettled) + '</td>' +
-      '<td class="r"><strong style="color:' + balColor + '">' + fmtMoney(c.balance) + '</strong></td>' +
+      '<td class="r"><strong style="color:' + balColor + '">' + (c.balance < 0 ? 'Advance ' + fmtMoney(-c.balance) : fmtMoney(c.balance)) + '</strong></td>' +
       '<td class="r">' + (c.active === false ? '<span class="stock-pill out">ON HOLD</span> ' : '') +
       '<button type="button" class="btn btn-ghost btn-sm" onclick="prefillSettlement(' + c.id + ')">Settle</button> ' +
       '<button type="button" class="btn btn-ghost btn-sm" onclick="window.open(\'/api/customers/' + c.id + '/statement?format=html\',\'_blank\')">Statement</button> ' +
@@ -867,12 +867,20 @@ function loadPurchaseOrders() {
     el.innerHTML = (d || []).map(function (po) {
       var actions = po.status === 'received' || po.status === 'cancelled' ? '' :
         ' <button type="button" class="btn btn-ghost btn-sm" onclick="receivePo(' + po.id + ')">Receive</button>' +
+        ' <button type="button" class="btn btn-ghost btn-sm" onclick="emailPo(' + po.id + ')">Email PO</button>' +
         ' <button type="button" class="btn btn-ghost btn-sm" onclick="cancelPo(' + po.id + ')">Cancel PO</button>';
       return '<div class="settlement-card"><div class="settlement-card-top"><span>PO #' + po.id + ' · ' + po.status + '</span><span>' + fmtMoney(po.total) + '</span></div>' +
         '<div class="settlement-card-sub">' + po.date + ' · ' + (po.supplierName || 'General') + ' · ' + po.lines.length + ' lines' + actions + '</div></div>';
     }).join('') || '<div class="prod-cat">No purchase orders yet.</div>';
   });
 }
+window.emailPo = function (id) {
+  var to = prompt('Email purchase order to:', '');
+  if (!to) return;
+  post('/api/purchase-orders/' + id + '/email', { to: to }, function (s, r) {
+    manageMsg(s < 300, s < 300 ? 'PO emailed to ' + to + '.' : ((r && r.error) || 'Email failed'));
+  });
+};
 window.receivePo = function (id) {
   post('/api/purchase-orders/' + id + '/receive', {}, function (s, r) {
     manageMsg(s < 300, s < 300 ? 'PO #' + id + ' received — stock updated.' : ((r && r.error) || 'Receive failed'));
@@ -1195,19 +1203,27 @@ document.getElementById('btn-reset-orders').onclick = function () {
   loadOrders();
 };
 
+var settleIdemKey = null;
+var supplierPayIdemKey = null;
+document.getElementById('settle-amount').oninput = function () { settleIdemKey = newIdempotencyKey(); };
+document.getElementById('sup-pay').oninput = function () { supplierPayIdemKey = newIdempotencyKey(); };
+
 document.getElementById('btn-record-settlement').onclick = function () {
   var custId = document.getElementById('settle-customer').value;
   var amount = document.getElementById('settle-amount').value; // string from input
   var mode = document.getElementById('settle-mode').value;
   var note = document.getElementById('settle-note').value;
   var khataMsg = document.getElementById('khata-msg');
+  if (!settleIdemKey) settleIdemKey = newIdempotencyKey();
 
   post('/api/customers/' + custId + '/settle', {
     amount: amount,
     mode: mode,
-    note: note
+    note: note,
+    idempotencyKey: settleIdemKey
   }, function (status, res) {
-    if (status === 201) {
+    if (status === 201 || status === 200) {
+      settleIdemKey = newIdempotencyKey();
       khataMsg.className = 'ok';
       khataMsg.textContent = 'Recorded settlement for ' + res.customer.name + '. Updated balance: ' + fmtMoney(res.customer.balance);
       document.getElementById('settle-amount').value = '';
@@ -1246,6 +1262,7 @@ document.getElementById('btn-add-customer').onclick = function () {
     name: document.getElementById('nc-name').value, phone: document.getElementById('nc-phone').value, email: document.getElementById('nc-email').value,
     type: document.getElementById('nc-type').value, gstin: document.getElementById('nc-gstin').value,
     creditLimit: document.getElementById('nc-limit').value, openingBalance: document.getElementById('nc-opening').value,
+    dob: (function () { var v = document.getElementById('nc-dob').value; if (!v) return ''; var p = v.split('-'); return p[2] + '/' + p[1] + '/' + p[0]; })(),
     creditDays: document.getElementById('nc-creditdays').value
   }, function (s, r) { manageMsg(s < 300, s < 300 ? 'Customer added: ' + r.name : (r.error || 'Failed')); if (s < 300) refreshAll(); });
 };
@@ -1492,16 +1509,17 @@ document.getElementById('btn-close-shift').onclick = function () {
   });
 };
 document.getElementById('btn-add-supplier').onclick = function () {
-  post('/api/suppliers', { name: document.getElementById('sup-name').value, phone: document.getElementById('sup-phone').value, gstin: document.getElementById('sup-gstin').value }, function (s, r) {
+  post('/api/suppliers', { name: document.getElementById('sup-name').value, phone: document.getElementById('sup-phone').value, email: document.getElementById('sup-email').value, gstin: document.getElementById('sup-gstin').value }, function (s, r) {
     manageMsg(s < 300, s < 300 ? 'Supplier added: ' + r.name : ((r && r.error) || 'Failed'));
     if (s < 300) loadShiftsAndSuppliers();
   });
 };
 document.getElementById('btn-pay-supplier').onclick = function () {
   var sid = document.getElementById('sup-select').value;
-  post('/api/suppliers/' + sid + '/payments', { amount: document.getElementById('sup-pay').value, mode: 'cash' }, function (s, r) {
+  if (!supplierPayIdemKey) supplierPayIdemKey = newIdempotencyKey();
+  post('/api/suppliers/' + sid + '/payments', { amount: document.getElementById('sup-pay').value, mode: 'cash', idempotencyKey: supplierPayIdemKey }, function (s, r) {
     manageMsg(s < 300, s < 300 ? 'Supplier payment recorded.' : ((r && r.error) || 'Failed — select a supplier first'));
-    if (s < 300) { loadShiftsAndSuppliers(); loadDashboardSummary(); }
+    if (s < 300) { supplierPayIdemKey = newIdempotencyKey(); document.getElementById('sup-pay').value = ''; loadShiftsAndSuppliers(); loadDashboardSummary(); }
   });
 };
 

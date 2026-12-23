@@ -72,10 +72,19 @@ test('middleware: cashier can bill but cannot change settings/prices; env PIN is
   assert.equal(nextCalled, false);
   assert.equal(res.statusCode, 403);
 
-  // cashier PUT product price -> 403
+  // cashier PUT product price hike >10% -> 403 (small edits allowed since v2.4)
   res = mockRes();
-  mw(mockReq('PUT', '/api/products/1', '1234'), res, next);
+  var hikeReq = mockReq('PUT', '/api/products/1', '1234');
+  hikeReq.body = { price: 150 };
+  nextCalled = false;
+  mw(hikeReq, res, next);
+  assert.equal(nextCalled, false);
   assert.equal(res.statusCode, 403);
+  var smallReq = mockReq('PUT', '/api/products/1', '1234');
+  smallReq.body = { price: 105 };
+  nextCalled = false;
+  mw(smallReq, mockRes(), next);
+  assert.equal(nextCalled, true);
 
   // no PIN -> 401
   res = mockRes();

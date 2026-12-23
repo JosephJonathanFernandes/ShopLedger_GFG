@@ -34,14 +34,19 @@ app.use(function (req, res, next) {
 app.use(bodyParser.json({ limit: '1mb' }));
 app.use(require('./lib/auth').middleware);
 
-// Rate-limit agent endpoints (60/min per client) to avoid runaway loops.
+// Rate-limit agent endpoints (60/min) and email endpoints (10/min) per client.
 var agentLimiter = require('./lib/ratelimit').createFixedWindow({ limit: 60, windowMs: 60000 });
+var emailLimiter = require('./lib/ratelimit').createFixedWindow({ limit: 10, windowMs: 60000 });
 app.use('/api', function (req, res, next) {
-  if (req.method !== 'POST' || !(req.path || '').startsWith('/agent/')) return next();
-  var verdict = agentLimiter.check(req.ip || 'local');
+  if (req.method !== 'POST') return next();
+  var p = req.path || '';
+  var isEmail = /^\/(orders|purchase-orders)\/[^/]+\/email$/.test(p);
+  var isAgent = p.startsWith('/agent/');
+  if (!isEmail && !isAgent) return next();
+  var verdict = (isEmail ? emailLimiter : agentLimiter).check(req.ip || 'local');
   if (!verdict.allowed) {
     res.setHeader('Retry-After', String(Math.ceil(verdict.retryAfterMs / 1000)));
-    return res.status(429).json({ error: 'Agent rate limit exceeded. Retry in ' + Math.ceil(verdict.retryAfterMs / 1000) + 's.' });
+    return res.status(429).json({ error: 'Rate limit exceeded. Retry in ' + Math.ceil(verdict.retryAfterMs / 1000) + 's.' });
   }
   return next();
 });

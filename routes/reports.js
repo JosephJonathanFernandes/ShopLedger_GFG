@@ -99,7 +99,7 @@ router.get('/reports/stock-ledger', function (req, res) {
   res.json(reports.getStockLedger(db));
 });
 
-router.post('/reports/day-close', function (req, res) {
+router.post('/reports/day-close', async function (req, res) {
   var db = store.read();
   var dates = require('../lib/dates');
   var analytics = reports.getAnalytics(db, { from: (req.body || {}).date || dates.today(), to: (req.body || {}).date || dates.today() });
@@ -116,7 +116,11 @@ router.post('/reports/day-close', function (req, res) {
   else db.dayClosings.push(entry);
   store.appendAudit(db, 'DAY_CLOSED', entry.date + ' revenue Rs.' + entry.revenue);
   store.write(db);
-  res.status(201).json(existing || entry);
+  var webhookResult = await require('../lib/webhook').notifyEvent({
+    event: 'day_close', date: entry.date, orders: entry.orders,
+    revenue: entry.revenue, tax: entry.tax, units: entry.units
+  });
+  res.status(201).json(Object.assign({}, existing || entry, { webhook: webhookResult }));
 });
 
 // Cart live preview calculation for the POS drawer
