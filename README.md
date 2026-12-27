@@ -334,6 +334,29 @@ All agent runs are audit-logged (`GET /api/agent/log`).
 - GSTIN remains format-validated only (existing seed/sample GSTINs are not
   checksum-valid, so checksum enforcement was deliberately not added).
 
+## v2.5 additions
+
+- **Quick-create customer at POS** — tick "Save as Khata customer" with a
+  typed name/phone and the account is created on the spot (Khata billing
+  works immediately for the new customer).
+- **Product aliases & favourites** — comma-separated search aliases
+  (e.g. "chai, doodh") matched in catalogue/API search; star products to
+  pin them in a favourites bar above the catalogue (click adds to bill).
+- **Printable shelf labels** — `GET /api/labels` renders name/price/barcode
+  label sheets for active products (Labels button in the POS header).
+- **Stock reservations** — reserve/release sellable units per product
+  (`POST /api/products/:id/reserve`, Manage-tab controls); checkout checks
+  sellable stock as before.
+- **Minimum order & free delivery** — shop settings (`minOrderValue`,
+  `freeDeliveryAbove`) enforced at checkout: small carts are rejected and
+  delivery charges are waived over the threshold.
+- **Agent conversations** — compound commands ("low stock; who owes khata?"
+  or "…and then …") run in sequence, and context pronouns work
+  ("statement of Meera" → "uska balance batao"). Context is threaded
+  through `/api/agent/chat` and kept by the chat UI.
+- **Payable ageing** — supplier dues aged by oldest purchase
+  (`GET /api/reports/payable-aging`, agent skill `payable_aging`).
+
 ## Layout
 
 `server.js` mounts routers (`routes/`) over pure logic in `lib/`

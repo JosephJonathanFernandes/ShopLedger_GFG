@@ -39,7 +39,7 @@ router.post('/agent/chat', function (req, res) {
     if (direct.ok) store.write(db);
     return res.status(direct.ok ? 200 : 400).json(direct);
   }
-  var result = agent.chat(db, body.message || '', { confirm: !!body.confirm });
+  var result = agent.chat(db, body.message || '', { confirm: !!body.confirm, context: body.context || {} });
   logAgent(db, { via: 'chat', skill: result.skill, message: body.message || '', needsConfirmation: !!result.needsConfirmation, ok: !!result.ok });
   if (result.mutating && result.ok) {
     store.appendAudit(db, 'AGENT_' + String(result.skill).toUpperCase(), result.text);

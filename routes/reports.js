@@ -89,6 +89,11 @@ router.get('/reports/wastage', function (req, res) {
   res.json(reports.getWastage(db, { from: req.query.from || '', to: req.query.to || '' }));
 });
 
+router.get('/reports/payable-aging', function (req, res) {
+  var db = store.read();
+  res.json(reports.getPayableAging(db));
+});
+
 router.get('/reports/pnl', function (req, res) {
   var db = store.read();
   res.json(reports.getPnL(db, { from: req.query.from || '', to: req.query.to || '' }));

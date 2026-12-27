@@ -46,6 +46,20 @@ function createOrder(db, body) {
   var customerId = body.customerId ? Number(body.customerId) : null;
   var customer = customerId ? ledger.findCustomer(db, customerId) : null;
 
+  // Quick-create: a typed walk-in name can become a Khata account on the spot.
+  if (!customer && body.createCustomer && String(body.customer || '').trim()) {
+    var createdCust = ledger.createCustomer(db, {
+      name: String(body.customer).trim(),
+      phone: body.phone || '',
+      email: body.email || '',
+      type: body.customerType === 'Wholesale' ? 'Wholesale' : 'Retail',
+      creditLimit: body.creditLimit != null ? Number(body.creditLimit) : undefined
+    });
+    if (!createdCust.ok) return { status: 400, error: createdCust.error };
+    customer = createdCust.customer;
+    customerId = customer.id;
+  }
+
   var items = [];
   for (var i = 0; i < body.items.length; i++) {
     var p = inventory.find(db.products, body.items[i].id != null ? body.items[i].id : body.items[i].productId);
@@ -75,6 +89,10 @@ function createOrder(db, body) {
   if (!stock.ok) return { status: 409, error: stock.msg };
 
   var sub = pricing.subtotal(items);
+  var minOrderValue = Number(config.shop.minOrderValue || 0);
+  if (minOrderValue > 0 && sub < minOrderValue) {
+    return { status: 400, error: 'Minimum order value is Rs.' + minOrderValue + ' (cart subtotal Rs.' + sub + ')' };
+  }
   var rawCoupon = coupons.normalizeCode(body.coupon);
   if (rawCoupon) {
     var checkCoupon = coupons.validate(rawCoupon, sub, db);
@@ -134,6 +152,10 @@ function createOrder(db, body) {
     }
   }
   var goodsTotal = totals.total;
+  var freeAbove = Number(config.shop.freeDeliveryAbove || 0);
+  if (deliveryCharge > 0 && freeAbove > 0 && goodsTotal >= freeAbove) {
+    deliveryCharge = 0; // free-delivery threshold waived the charge
+  }
   var grandTotal = Math.round((goodsTotal + deliveryCharge) * 100) / 100;
   if (payments.length) {
     if (paymentMode === 'khata') {

@@ -27,6 +27,17 @@ router.put('/products/:id', function (req, res) {
   res.json(r.product);
 });
 
+router.post('/products/:id/reserve', function (req, res) {
+  var db = store.read();
+  var body = req.body || {};
+  var qty = Number(body.qty || 0);
+  var delta = body.action === 'release' ? -Math.abs(qty) : Math.abs(qty);
+  var r = manage.adjustReserve(db, req.params.id, delta);
+  if (!r.ok) return res.status(400).json({ error: r.error });
+  audit(db, 'STOCK_RESERVE_CHANGED', r.product.sku + ' reserved=' + r.product.reserved + ' sellable=' + r.sellable);
+  res.json(Object.assign({}, r.product, { sellable: r.sellable }));
+});
+
 router.post('/products/:id/stock-adjust', function (req, res) {
   var db = store.read();
   var delta = parseInt((req.body || {}).delta, 10);
@@ -379,7 +390,7 @@ router.get('/settings', function (req, res) {
 });
 router.put('/settings', function (req, res) {
   var db = store.read();
-  var allowed = ['name', 'tagline', 'address', 'phone', 'gstin', 'stateCode', 'upiId', 'invoicePrefix', 'commissionPercent', 'receiptWidth'];
+  var allowed = ['name', 'tagline', 'address', 'phone', 'gstin', 'stateCode', 'upiId', 'invoicePrefix', 'commissionPercent', 'receiptWidth', 'minOrderValue', 'freeDeliveryAbove'];
   allowed.forEach(function (k) { if (req.body && req.body[k] != null) { db.settings[k] = String(req.body[k]); config.shop[k] = String(req.body[k]); } });
   audit(db, 'SETTINGS_UPDATED', 'Shop settings updated');
   res.json({ shop: Object.assign({}, config.shop, db.settings) });

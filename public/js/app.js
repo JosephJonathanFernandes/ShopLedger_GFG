@@ -123,6 +123,7 @@ function renderCatalogTable() {
     if (search) {
       var match = p.name.toLowerCase().indexOf(search) !== -1 ||
         p.sku.toLowerCase().indexOf(search) !== -1 ||
+        String(p.aliases || '').toLowerCase().indexOf(search) !== -1 ||
         String(p.hsn).indexOf(search) !== -1;
       if (!match) continue;
     }
@@ -144,7 +145,7 @@ function renderCatalogTable() {
     var curQty = cartQuantities[p.id] || 0;
 
     html += '<tr>' +
-      '<td><div><span class="sku-code">' + p.sku + '</span><span class="prod-name">' + p.name + '</span></div>' +
+      '<td><div><span class="sku-code">' + p.sku + '</span><span class="prod-name">' + p.name + '</span> <button type="button" class="btn btn-ghost btn-sm" title="Favourite" onclick="toggleFavorite(' + p.id + ',' + (p.favorite === true ? 'false' : 'true') + ')">' + (p.favorite === true ? '★' : '☆') + '</button></div>' +
       '<div class="prod-cat">' + p.category + ' · per ' + (p.unit || 'unit') + (p.barcode ? ' · ▦ ' + p.barcode : '') + '</div></td>' +
       '<td><span class="hsn-badge">HSN ' + p.hsn + '</span><span class="gst-badge">' + p.gstPercent + '% GST</span></td>' +
       '<td class="r"><strong>' + fmtMoney(p.price) + '</strong>' + (p.wholesalePrice ? '<div class="prod-cat">W: ' + fmtMoney(p.wholesalePrice) + '</div>' : '') + (p.offer ? '<div class="prod-cat" style="color:#15803d;font-weight:700">Buy ' + p.offer.buy + ' Get ' + p.offer.free + ' FREE</div>' : '') + '</td>' +
@@ -298,7 +299,28 @@ function buildCategoryPills() {
   });
   document.getElementById('pos-categories').innerHTML = html;
   bindCategoryPills();
+  renderFavBar();
 }
+
+function renderFavBar() {
+  var bar = document.getElementById('fav-bar');
+  if (!bar) return;
+  var favs = allProducts.filter(function (p) { return p.favorite === true && p.active !== false; });
+  bar.innerHTML = favs.map(function (p) {
+    return '<button type="button" class="promo-chip" onclick="addFavToCart(' + p.id + ')">★ ' + p.name + '</button>';
+  }).join('');
+}
+window.addFavToCart = function (productId) {
+  cartQuantities[productId] = (Number(cartQuantities[productId] || 0) + 1);
+  renderCatalogTable();
+  updateCartPreview();
+};
+window.toggleFavorite = function (productId, makeFav) {
+  put('/api/products/' + productId, { favorite: makeFav }, function (s, r) {
+    if (s < 300) loadProducts();
+    else alert((r && r.error) || 'Update failed (admin PIN required)');
+  });
+};
 
 function loadProducts() {
   get('/api/products?includeInactive=1', function (data) {
@@ -735,6 +757,8 @@ function loadNotifications() {
   });
 }
 
+var agentContext = {};
+
 function sendAgentMessage(message) {
   if (!message) return;
   agentBubble('You', message);
@@ -744,9 +768,10 @@ function sendAgentMessage(message) {
   typing.className = 'settlement-card';
   typing.innerHTML = '<div class="settlement-card-sub">Agent is thinking…</div>';
   document.getElementById('agent-log').appendChild(typing);
-  post('/api/agent/chat', { message: message }, function (status, res) {
+  post('/api/agent/chat', { message: message, context: agentContext }, function (status, res) {
     var t = document.getElementById('agent-typing');
     if (t) t.remove();
+    if (res && res.context) agentContext = res.context;
     if (!res) { agentBubble('Agent', 'No response from agent.'); return; }
     agentBubble('Agent' + (res.skill ? ' · ' + res.skill : ''), res.text || res.error || 'Done.');
     if (res.needsConfirmation && res.skill) {
@@ -755,7 +780,7 @@ function sendAgentMessage(message) {
         '<button type="button" class="btn btn-primary btn-block" id="btn-agent-confirm">✓ Confirm &amp; Run</button>' +
         '<button type="button" class="btn btn-ghost btn-block" id="btn-agent-cancel">Cancel</button>';
       document.getElementById('btn-agent-confirm').onclick = function () {
-        post('/api/agent/chat', { message: message, skill: pendingAgentAction.skill, args: pendingAgentAction.args, confirm: true }, function (s2, r2) {
+        post('/api/agent/chat', { message: message, skill: pendingAgentAction.skill, args: pendingAgentAction.args, confirm: true, context: agentContext }, function (s2, r2) {
           agentBubble('Agent', (r2 && r2.text) || 'Failed.');
           document.getElementById('agent-confirm-box').innerHTML = '';
           pendingAgentAction = null;
@@ -1036,6 +1061,15 @@ document.getElementById('btn-fy-range').onclick = function () {
   document.getElementById('an-to').value = fmt(new Date(fyStart + 1, 2, 31));
   loadAnalytics();
 };
+document.getElementById('btn-print-labels').onclick = function () { window.open('/api/labels', '_blank'); };
+document.getElementById('btn-reserve').onclick = function () { reserveAction('reserve'); };
+document.getElementById('btn-release').onclick = function () { reserveAction('release'); };
+function reserveAction(action) {
+  post('/api/products/' + document.getElementById('st-product').value + '/reserve', { qty: Number(document.getElementById('rv-qty').value || 0), action: action }, function (s, r) {
+    manageMsg(s < 300, s < 300 ? 'Reserved: ' + r.reserved + ' · Sellable: ' + r.sellable : ((r && r.error) || 'Reserve failed'));
+    if (s < 300) refreshAll();
+  });
+}
 document.getElementById('btn-share-catalog').onclick = function () {
   var lines = ['Price List'];
   allProducts.filter(function (p) { return p.sellable > 0; }).slice(0, 30).forEach(function (p) {
@@ -1149,6 +1183,8 @@ document.getElementById('place').onclick = function () {
     items: items,
     customerId: selectedCustId ? Number(selectedCustId) : null,
     customer: document.getElementById('customer').value,
+    createCustomer: document.getElementById('save-customer').checked,
+    phone: document.getElementById('customer-phone').value,
     paymentMode: document.getElementById('payment-mode').value,
     source: document.getElementById('order-source').value,
     deliveryCharge: Number(document.getElementById('delivery-charge').value || 0),
@@ -1244,7 +1280,7 @@ document.getElementById('btn-add-product').onclick = function () {
     category: document.getElementById('np-category').value, hsn: document.getElementById('np-hsn').value,
     unit: document.getElementById('np-unit').value, price: document.getElementById('np-price').value,
     costPrice: document.getElementById('np-cost').value || null, stock: document.getElementById('np-stock').value,
-    wholesalePrice: document.getElementById('np-wholesale').value || null, barcode: document.getElementById('np-barcode').value || '',
+    wholesalePrice: document.getElementById('np-wholesale').value || null, barcode: document.getElementById('np-barcode').value || '', aliases: document.getElementById('np-aliases').value || '',
     mrp: document.getElementById('np-mrp').value || null,
     expiryDate: (function () { var v = document.getElementById('np-expiry').value; if (!v) return ''; var p = v.split('-'); return p[2] + '/' + p[1] + '/' + p[0]; })(),
     offer: (function () { var b = Number(document.getElementById('np-buy').value || 0); var f = Number(document.getElementById('np-free').value || 0); return b > 0 && f > 0 ? { buy: b, free: f } : null; })(),
@@ -1450,6 +1486,8 @@ get('/api/settings', function (d) {
   if (document.getElementById('set-prefix')) document.getElementById('set-prefix').value = s.invoicePrefix || '';
   if (document.getElementById('set-commission')) document.getElementById('set-commission').value = s.commissionPercent || '';
   if (document.getElementById('set-receiptwidth')) document.getElementById('set-receiptwidth').value = s.receiptWidth === '58mm' ? '58mm' : '80mm';
+  if (document.getElementById('set-minorder')) document.getElementById('set-minorder').value = s.minOrderValue || '';
+  if (document.getElementById('set-freedelivery')) document.getElementById('set-freedelivery').value = s.freeDeliveryAbove || '';
 });
 document.getElementById('btn-save-settings').onclick = function () {
   put('/api/settings', {
@@ -1458,7 +1496,9 @@ document.getElementById('btn-save-settings').onclick = function () {
     upiId: document.getElementById('set-upi').value,
     invoicePrefix: document.getElementById('set-prefix').value,
     commissionPercent: document.getElementById('set-commission').value,
-    receiptWidth: document.getElementById('set-receiptwidth').value
+    receiptWidth: document.getElementById('set-receiptwidth').value,
+    minOrderValue: document.getElementById('set-minorder').value,
+    freeDeliveryAbove: document.getElementById('set-freedelivery').value
   }, function (s, r) {
     manageMsg(s < 300, s < 300 ? 'Shop settings saved (invoices/receipts updated).' : ((r && r.error) || 'Settings failed'));
     loadDashboardSummary();
