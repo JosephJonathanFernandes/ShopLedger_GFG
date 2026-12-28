@@ -155,6 +155,39 @@ router.post('/wastage', function (req, res) {
   res.status(201).json(r);
 });
 
+// --- Rate contracts ---
+router.get('/rate-contracts', function (req, res) {
+  var db = store.read();
+  res.json(manage.listRateContracts(db));
+});
+router.post('/rate-contracts', function (req, res) {
+  var db = store.read();
+  var r = manage.setRateContract(db, req.body || {});
+  if (!r.ok) return res.status(400).json({ error: r.error });
+  audit(db, 'RATE_CONTRACT_SET', r.contract.supplierName + ' · ' + r.contract.name + ' @ Rs.' + r.contract.rate);
+  res.status(201).json(r.contract);
+});
+
+// --- Payment plans (installments) ---
+router.get('/payment-plans', function (req, res) {
+  var db = store.read();
+  res.json(manage.listPaymentPlans(db));
+});
+router.post('/payment-plans', function (req, res) {
+  var db = store.read();
+  var r = manage.createPaymentPlan(db, req.body || {});
+  if (!r.ok) return res.status(400).json({ error: r.error });
+  audit(db, 'PLAN_CREATED', 'Plan #' + r.plan.id + ' for ' + r.plan.customerName + ' Rs.' + r.plan.total + ' x' + r.plan.installments.length);
+  res.status(201).json(r.plan);
+});
+router.post('/payment-plans/:id/pay', function (req, res) {
+  var db = store.read();
+  var r = manage.payInstallment(db, req.params.id, req.body || {});
+  if (!r.ok) return res.status(400).json({ error: r.error });
+  audit(db, 'PLAN_INSTALLMENT_PAID', 'Plan #' + r.plan.id + ' installment #' + r.installment.n + ' paid');
+  res.json(r);
+});
+
 // --- Purchase returns (back to supplier) ---
 router.get('/purchase-returns', function (req, res) {
   var db = store.read();

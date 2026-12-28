@@ -351,6 +351,8 @@ function loadCustomersDropdown() {
 
     posSelect.innerHTML = posOpts;
     settleSelect.innerHTML = settleOpts;
+    var ppCust = document.getElementById('pp-customer');
+    if (ppCust) ppCust.innerHTML = customersList.map(function (c) { return '<option value="' + c.id + '">' + c.name + '</option>'; }).join('');
     var ccCust = document.getElementById('cc-customer');
     if (ccCust) ccCust.innerHTML = customersList.map(function (c) { return '<option value="' + c.id + '">' + c.name + '</option>'; }).join('');
 
@@ -839,6 +841,8 @@ function loadShiftsAndSuppliers() {
   });
   get('/api/suppliers', function (d) {
     var sel = document.getElementById('sup-select');
+    var rcSel = document.getElementById('rc-supplier');
+    if (rcSel) rcSel.innerHTML = (d || []).filter(function (s) { return s.id != null; }).map(function (s) { return '<option value="' + s.id + '">' + s.name + '</option>'; }).join('');
     var poSel = document.getElementById('po-supplier');
     if (poSel) poSel.innerHTML = '<option value="">— General / unspecified —</option>' + (d || []).filter(function (s) { return s.id != null; }).map(function (s) { return '<option value="' + s.id + '">' + s.name + '</option>'; }).join('');
     var list = document.getElementById('suppliers-list');
@@ -847,7 +851,8 @@ function loadShiftsAndSuppliers() {
     }).join('');
     if (list) list.innerHTML = (d || []).map(function (s) {
       var btn = s.id != null ? ' <button type="button" class="btn btn-ghost btn-sm" onclick="window.open(\'/api/suppliers/' + s.id + '/statement?format=html\',\'_blank\')">Statement</button>' : '';
-      return '<div class="cart-mini-item"><span>' + s.name + (s.legacy ? ' (from purchases)' : '') + '</span><span><strong>' + fmtMoney(s.payable) + ' payable</strong>' + btn + '</span></div>';
+      var payableLabel = s.payable < 0 ? '<strong style="color:#15803d">Advance ' + fmtMoney(-s.payable) + '</strong>' : '<strong>' + fmtMoney(s.payable) + ' payable</strong>';
+      return '<div class="cart-mini-item"><span>' + s.name + (s.legacy ? ' (from purchases)' : '') + '</span><span>' + payableLabel + btn + '</span></div>';
     }).join('') || '<div class="prod-cat">No suppliers yet.</div>';
   });
 }
@@ -920,17 +925,20 @@ window.cancelPo = function (id) {
 };
 
 function loadManage() {
+  loadContractsAndPlans();
   loadPurchaseOrders();
   loadUsersAndBackups();
   loadShiftsAndSuppliers();
   var sel = document.getElementById('pur-product');
   var stSel = document.getElementById('st-product');
   var wgSel = document.getElementById('wg-product');
+  var rcProdSel = document.getElementById('rc-product');
   var ccProdSel = document.getElementById('cc-product');
   var opts = allProducts.map(function (p) { return '<option value="' + p.id + '">' + p.name + ' (' + p.sku + ')</option>'; }).join('');
   sel.innerHTML = opts;
   if (stSel) stSel.innerHTML = opts;
   if (wgSel) wgSel.innerHTML = opts;
+  if (rcProdSel) rcProdSel.innerHTML = opts;
   if (ccProdSel) ccProdSel.innerHTML = opts;
   get('/api/purchases', function (d) {
     document.getElementById('purchases-list').innerHTML = (d || []).slice(0, 8).map(function (p) {
@@ -1290,8 +1298,10 @@ document.getElementById('btn-add-product').onclick = function () {
 document.getElementById('btn-purchase').onclick = function () {
   post('/api/purchases', {
     productId: Number(document.getElementById('pur-product').value), qty: document.getElementById('pur-qty').value,
-    unitCost: document.getElementById('pur-cost').value || null, supplier: document.getElementById('pur-supplier').value
-  }, function (s, r) { manageMsg(s < 300, s < 300 ? 'Purchase recorded. Stock now ' + r.product.stock : (r.error || 'Failed')); if (s < 300) { refreshAll(); loadManage(); } });
+    unitCost: document.getElementById('pur-cost').value || null, supplier: document.getElementById('pur-supplier').value,
+    supplierId: (function () { var v = document.getElementById('rc-supplier').value; return v ? Number(v) : null; })(),
+    useContractRate: document.getElementById('pur-use-contract').checked
+  }, function (s, r) { manageMsg(s < 300, s < 300 ? 'Purchase recorded at Rs.' + Number(r.purchase.unitCost).toFixed(2) + '. Stock now ' + r.product.stock : (r.error || 'Failed')); if (s < 300) { refreshAll(); loadManage(); } });
 };
 document.getElementById('btn-add-customer').onclick = function () {
   post('/api/customers', {
@@ -1418,6 +1428,55 @@ document.getElementById('btn-stock-take-bulk').onclick = function () {
   post('/api/stock-takes', { items: items }, function (s, r) {
     manageMsg(s < 300, s < 300 ? ('Bulk stock take recorded: ' + items.length + ' line(s), ' + r.mismatched + ' mismatched' + (errors.length ? '; skipped: ' + errors.join(', ') : '') + '.') : ((r && r.error) || 'Bulk stock take failed'));
     if (s < 300) refreshAll();
+  });
+};
+function loadContractsAndPlans() {
+  get('/api/rate-contracts', function (d) {
+    var el = document.getElementById('rate-contracts-list');
+    if (el) el.innerHTML = (d || []).map(function (c) {
+      return '<div class="cart-mini-item"><span>' + c.supplierName + ' · ' + c.name + '</span><strong>' + fmtMoney(c.rate) + (c.validUntil ? ' (till ' + c.validUntil + ')' : '') + '</strong></div>';
+    }).join('') || '<div class="prod-cat">No rate contracts.</div>';
+  });
+  get('/api/payment-plans', function (d) {
+    var el = document.getElementById('plans-list');
+    if (!el) return;
+    el.innerHTML = (d || []).map(function (p) {
+      var s = p.summary || {};
+      var act = p.status === 'active' ? ' <button type="button" class="btn btn-ghost btn-sm" onclick="payPlanInstallment(' + p.id + ')">Pay Next</button>' : '';
+      return '<div class="settlement-card"><div class="settlement-card-top"><span>Plan #' + p.id + ' · ' + p.customerName + ' · ' + p.status + '</span><span>' + fmtMoney(s.balance) + ' left</span></div>' +
+        '<div class="settlement-card-sub">' + (s.paidCount || 0) + '/' + (s.totalCount || p.installments.length) + ' paid' + (s.nextDue ? ' · next due ' + s.nextDue.dueDate + ' (' + fmtMoney(s.nextDue.amount) + ')' : '') + act + '</div></div>';
+    }).join('') || '<div class="prod-cat">No payment plans.</div>';
+  });
+}
+window.payPlanInstallment = function (planId) {
+  post('/api/payment-plans/' + planId + '/pay', { mode: 'cash' }, function (s, r) {
+    manageMsg(s < 300, s < 300 ? 'Installment paid. Balance left: ' + fmtMoney(r.summary.balance) : ((r && r.error) || 'Payment failed'));
+    if (s < 300) loadContractsAndPlans();
+  });
+};
+document.getElementById('btn-rate-contract').onclick = function () {
+  var valid = document.getElementById('rc-valid').value;
+  post('/api/rate-contracts', {
+    supplierId: Number(document.getElementById('rc-supplier').value),
+    productId: Number(document.getElementById('rc-product').value),
+    rate: document.getElementById('rc-rate').value,
+    validUntil: valid ? (function () { var p = valid.split('-'); return p[2] + '/' + p[1] + '/' + p[0]; })() : ''
+  }, function (s, r) {
+    manageMsg(s < 300, s < 300 ? 'Rate contract saved.' : ((r && r.error) || 'Failed'));
+    if (s < 300) loadContractsAndPlans();
+  });
+};
+document.getElementById('btn-create-plan').onclick = function () {
+  var nextDue = document.getElementById('pp-nextdue').value;
+  post('/api/payment-plans', {
+    customerId: Number(document.getElementById('pp-customer').value),
+    total: document.getElementById('pp-total').value,
+    installments: document.getElementById('pp-count').value,
+    intervalDays: document.getElementById('pp-interval').value,
+    nextDue: nextDue ? (function () { var p = nextDue.split('-'); return p[2] + '/' + p[1] + '/' + p[0]; })() : ''
+  }, function (s, r) {
+    manageMsg(s < 300, s < 300 ? ('Plan #' + r.id + ' created (' + r.installments.length + ' installments).') : ((r && r.error) || 'Plan failed'));
+    if (s < 300) loadContractsAndPlans();
   });
 };
 document.getElementById('btn-wastage').onclick = function () {

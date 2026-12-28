@@ -357,6 +357,24 @@ All agent runs are audit-logged (`GET /api/agent/log`).
 - **Payable ageing** — supplier dues aged by oldest purchase
   (`GET /api/reports/payable-aging`, agent skill `payable_aging`).
 
+## v2.6 additions
+
+- **Purchase rate contracts** — lock a supplier rate per product
+  (`POST /api/rate-contracts`, optional `validUntil`); purchases with
+  `useContractRate` price at the locked rate automatically. Manage-tab form
+  + agent skill `set_rate_contract`.
+- **Payment plans (installments)** — split big Khata totals into scheduled
+  dues (`POST /api/payment-plans`, `POST /payment-plans/:id/pay`): equal
+  installments with the remainder on the last, due-date alerts in
+  automations, Manage-tab panel + agent skills
+  (`create_payment_plan`, `pay_installment`).
+- **Restock alerts** — receiving a purchase order posts a `restock_received`
+  notification (units inward + purchases booked).
+- **Delivery payout sheet** — `GET /api/reports/delivery-sheet.csv`: one row
+  per dispatched/completed delivery with rider charges (Manage exports).
+- **Supplier advances display** — overpaid suppliers show a green
+  "Advance ₹x" instead of a negative payable (mirrors the Khata fix).
+
 ## Layout
 
 `server.js` mounts routers (`routes/`) over pure logic in `lib/`

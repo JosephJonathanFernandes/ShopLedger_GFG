@@ -94,6 +94,17 @@ router.get('/reports/payable-aging', function (req, res) {
   res.json(reports.getPayableAging(db));
 });
 
+router.get('/reports/delivery-sheet.csv', function (req, res) {
+  var db = store.read();
+  var sheet = reports.getDeliverySheet(db, { from: req.query.from || '', to: req.query.to || '' });
+  var rows = sheet.rows.map(function (r) {
+    return [r.orderId, r.token || '', r.date, r.customer, r.phone, r.assignedTo, r.dispatchedAt, r.deliveryCharge, r.total, r.status];
+  });
+  res.setHeader('Content-Type', 'text/csv; charset=utf-8');
+  res.setHeader('Content-Disposition', 'attachment; filename="delivery-payout-sheet.csv"');
+  res.send(reports.toCsv(['orderId', 'token', 'date', 'customer', 'phone', 'assignedTo', 'dispatchedAt', 'deliveryCharge', 'total', 'status'], rows));
+});
+
 router.get('/reports/pnl', function (req, res) {
   var db = store.read();
   res.json(reports.getPnL(db, { from: req.query.from || '', to: req.query.to || '' }));
