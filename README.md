@@ -375,6 +375,27 @@ All agent runs are audit-logged (`GET /api/agent/log`).
 - **Supplier advances display** — overpaid suppliers show a green
   "Advance ₹x" instead of a negative payable (mirrors the Khata fix).
 
+## v2.7 additions
+
+- **Salesmen** — registry (`/api/salesmen`) with per-salesman order/billing
+  performance; orders are stamped with the salesman (POS dropdown) and the
+  `salesman_performance` agent skill reports totals.
+- **Product batches (FEFO)** — track lots by batch number/expiry/cost
+  (`/api/batches`); sales consume earliest-expiring batches first and the
+  order records which batches were picked. Expiring-batch alerts join the
+  automation feed (`batch_expiring`), plus `expiring_batches` agent skill.
+  Product stock remains the availability source of truth; batches are the
+  lot ledger.
+- **Vendors** — service-provider registry (transporters, packers, repairs)
+  with type filtering (`/api/vendors`).
+- **Stock valuation snapshots** — freeze the full stock position at sell
+  price/cost for audits (`POST /api/reports/valuation-snapshots`); later
+  changes never alter a taken snapshot.
+- **UPI QR on invoices** — when a UPI ID is configured, the invoice embeds a
+  QR-style glyph panel for the exact bill amount (`lib/qr.js`, decorative —
+  the literal `upi://pay` string is also printed; use a real QR library for
+  scan-to-pay if cameras must read it).
+
 ## Layout
 
 `server.js` mounts routers (`routes/`) over pure logic in `lib/`

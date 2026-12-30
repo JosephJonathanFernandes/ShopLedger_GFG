@@ -15,7 +15,7 @@
         <div class="brand-logo">SL</div>
         <div>
           <div class="brand-title">
-            ShopLedger <span class="version-pill">v2.6.0</span>
+            ShopLedger <span class="version-pill">v2.7.0</span>
           </div>
           <div class="brand-sub" id="shop-subtitle">Corner Shop Kirana &amp; Wholesale &middot; Sadashiv Peth, Pune</div>
         </div>
@@ -234,6 +234,12 @@
                 <input id="redeem-points" type="number" min="0" step="1" placeholder="0">
               </div>
               <div class="form-group"><label>Selected customer points</label><div id="cust-points" class="field-hint">Walk-in</div></div>
+            </div>
+            <div class="form-row">
+              <div class="form-group">
+                <label for="order-salesman">Salesman (optional)</label>
+                <select id="order-salesman"><option value="">— None —</option></select>
+              </div>
             </div>
             <div class="form-row">
               <div class="form-group">
@@ -644,6 +650,64 @@
               </div>
               <button type="button" class="btn btn-primary btn-block" id="btn-create-plan">Create Plan</button>
               <div id="plans-list" class="settlements-feed"></div>
+            </div>
+          </div>
+
+          <div class="panel" style="margin-bottom:20px">
+            <div class="panel-header"><div><h2 class="panel-title">Salesmen</h2><p class="panel-desc">Tag orders to a salesman for performance tracking</p></div></div>
+            <div class="drawer-body">
+              <div class="form-row">
+                <div class="form-group"><label for="sm-name">Name *</label><input id="sm-name" type="text"></div>
+                <div class="form-group"><label for="sm-area">Area</label><input id="sm-area" type="text"></div>
+              </div>
+              <div class="form-row">
+                <div class="form-group"><label for="sm-phone">Phone</label><input id="sm-phone" type="text"></div>
+                <div class="form-group"><label for="sm-email">Email</label><input id="sm-email" type="email"></div>
+              </div>
+              <button type="button" class="btn btn-primary btn-block" id="btn-add-salesman">Add Salesman</button>
+              <div id="salesmen-list" class="settlements-feed"></div>
+            </div>
+          </div>
+
+          <div class="panel" style="margin-bottom:20px">
+            <div class="panel-header"><div><h2 class="panel-title">Stock Batches (FEFO tracking)</h2><p class="panel-desc">Track lots by expiry; sales consume earliest-expiring first</p></div></div>
+            <div class="drawer-body">
+              <div class="form-group"><label for="bt-product">Product</label><select id="bt-product"></select></div>
+              <div class="form-row">
+                <div class="form-group"><label for="bt-no">Batch No</label><input id="bt-no" type="text" placeholder="auto if blank"></div>
+                <div class="form-group"><label for="bt-qty">Qty</label><input id="bt-qty" type="number" min="0" step="0.5" value="1"></div>
+              </div>
+              <div class="form-row">
+                <div class="form-group"><label for="bt-expiry">Expiry Date</label><input id="bt-expiry" type="date"></div>
+                <div class="form-group"><label for="bt-cost">Unit Cost (₹)</label><input id="bt-cost" type="number" min="0" step="0.01"></div>
+              </div>
+              <button type="button" class="btn btn-primary btn-block" id="btn-add-batch">Add Batch</button>
+              <div id="batches-list" class="settlements-feed"></div>
+            </div>
+          </div>
+
+          <div class="panel" style="margin-bottom:20px">
+            <div class="panel-header"><div><h2 class="panel-title">Vendors (Service Providers)</h2><p class="panel-desc">Transporters, packers, repair &amp; other service vendors</p></div></div>
+            <div class="drawer-body">
+              <div class="form-row">
+                <div class="form-group"><label for="vn-name">Name *</label><input id="vn-name" type="text"></div>
+                <div class="form-group"><label for="vn-type">Type</label><input id="vn-type" type="text" value="Services"></div>
+              </div>
+              <div class="form-row">
+                <div class="form-group"><label for="vn-phone">Phone</label><input id="vn-phone" type="text"></div>
+                <div class="form-group"><label for="vn-email">Email</label><input id="vn-email" type="email"></div>
+              </div>
+              <button type="button" class="btn btn-primary btn-block" id="btn-add-vendor">Add Vendor</button>
+              <div id="vendors-list" class="settlements-feed"></div>
+            </div>
+          </div>
+
+          <div class="panel" style="margin-bottom:20px">
+            <div class="panel-header"><div><h2 class="panel-title">Valuation Snapshots</h2><p class="panel-desc">Freeze stock value at a point in time for audits</p></div></div>
+            <div class="drawer-body">
+              <div class="form-group"><label for="snap-label">Label</label><input id="snap-label" type="text" placeholder="e.g. March closing"></div>
+              <button type="button" class="btn btn-primary btn-block" id="btn-snapshot">Take Snapshot</button>
+              <div id="snapshots-list" class="settlements-feed"></div>
             </div>
           </div>
 

@@ -195,6 +195,8 @@ function createOrder(db, body) {
   if (customer && redeemPoints) ledger.adjustPoints(db, customerId, -redeemPoints);
   if (customer && pointsEarned) ledger.adjustPoints(db, customerId, pointsEarned);
 
+  var batchesTouched = require('../lib/core').consumeForOrder(db, items);
+
   inventory.reserve(db.products, items);
 
   var order = orders.add(db, {
@@ -226,6 +228,12 @@ function createOrder(db, body) {
     pointsDiscount: pointsDiscount,
     manualDiscount: manualDiscount,
     createdBy: body.createdBy || '',
+    salesmanId: body.salesmanId || null,
+    salesmanName: (function () {
+      if (!body.salesmanId) return body.salesmanName || '';
+      var sm = (db.salesmen || []).filter(function (x) { return String(x.id) === String(body.salesmanId); })[0];
+      return sm ? sm.name : (body.salesmanName || '');
+    })(),
     source: orderSource,
     deliveryDate: deliveryDate,
     shiftId: (function () { try { var cs = require('../lib/manage').currentShift(db); return cs ? cs.id : null; } catch (e) { return null; } })()
@@ -236,6 +244,7 @@ function createOrder(db, body) {
     db.idempotencyKeys[idemKey] = order.id;
   }
 
+  if (batchesTouched && batchesTouched.length) order.batches = batchesTouched;
   return { status: 201, order: order };
 }
 

@@ -13,6 +13,7 @@ var customerRoutes = require('./routes/customers');
 var reportRoutes = require('./routes/reports');
 var manageRoutes = require('./routes/manage');
 var agentRoutes = require('./routes/agent');
+var coreRoutes = require('./routes/core');
 
 var app = express();
 app.disable('x-powered-by');
@@ -82,6 +83,7 @@ app.use('/api', customerRoutes);
 app.use('/api', reportRoutes);
 app.use('/api', manageRoutes);
 app.use('/api', agentRoutes);
+app.use('/api', coreRoutes);
 
 // Printable HTML invoice view for the accountant
 app.get('/orders/:id/invoice', function (req, res) {

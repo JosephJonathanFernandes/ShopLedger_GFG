@@ -924,11 +924,78 @@ window.cancelPo = function (id) {
   });
 };
 
+function loadCorePanels() {
+  get('/api/salesmen', function (d) {
+    var list = document.getElementById('salesmen-list');
+    if (list) list.innerHTML = (d || []).map(function (s) {
+      return '<div class="cart-mini-item"><span>' + s.name + (s.area ? ' · ' + s.area : '') + '</span><strong>' + s.orderCount + ' orders · ' + fmtMoney(s.totalBilled) + '</strong></div>';
+    }).join('') || '<div class="prod-cat">No salesmen yet.</div>';
+    var sel = document.getElementById('order-salesman');
+    if (sel) {
+      var cur = sel.value;
+      sel.innerHTML = '<option value="">— None —</option>' + (d || []).filter(function (s) { return s.active !== false; }).map(function (s) { return '<option value="' + s.id + '">' + s.name + '</option>'; }).join('');
+      sel.value = cur || '';
+    }
+  });
+  get('/api/batches', function (d) {
+    var el = document.getElementById('batches-list');
+    if (el) el.innerHTML = (d || []).slice(0, 12).map(function (b) {
+      return '<div class="cart-mini-item"><span>' + b.name + ' [' + b.batchNo + '] ×' + b.qty + (b.expiryDate ? ' · exp ' + b.expiryDate : '') + '</span><strong>' + (b.daysToExpiry != null ? b.daysToExpiry + 'd' : '') + '</strong></div>';
+    }).join('') || '<div class="prod-cat">No batches tracked.</div>';
+  });
+  get('/api/vendors', function (d) {
+    var el = document.getElementById('vendors-list');
+    if (el) el.innerHTML = (d || []).map(function (v) {
+      return '<div class="cart-mini-item"><span>' + v.name + (v.firm ? ' · ' + v.firm : '') + ' (' + (v.type || 'Services') + ')</span><strong>' + (v.phone || '') + '</strong></div>';
+    }).join('') || '<div class="prod-cat">No vendors yet.</div>';
+  });
+  get('/api/reports/valuation-snapshots', function (d) {
+    var el = document.getElementById('snapshots-list');
+    if (el) el.innerHTML = (d || []).map(function (s) {
+      return '<div class="cart-mini-item"><span>#' + s.id + ' ' + s.date + (s.label ? ' · ' + s.label : '') + '</span><strong>' + fmtMoney(s.totalAtSellPrice) + '</strong></div>';
+    }).join('') || '<div class="prod-cat">No snapshots yet.</div>';
+  });
+}
+document.getElementById('btn-add-salesman').onclick = function () {
+  post('/api/salesmen', { name: document.getElementById('sm-name').value, area: document.getElementById('sm-area').value, phone: document.getElementById('sm-phone').value, email: document.getElementById('sm-email').value }, function (s, r) {
+    manageMsg(s < 300, s < 300 ? 'Salesman added: ' + r.name : ((r && r.error) || 'Failed'));
+    if (s < 300) loadCorePanels();
+  });
+};
+document.getElementById('btn-add-batch').onclick = function () {
+  var exp = document.getElementById('bt-expiry').value;
+  post('/api/batches', {
+    productId: Number(document.getElementById('bt-product').value),
+    batchNo: document.getElementById('bt-no').value || undefined,
+    qty: Number(document.getElementById('bt-qty').value),
+    unitCost: document.getElementById('bt-cost').value || undefined,
+    expiryDate: exp ? (function () { var p = exp.split('-'); return p[2] + '/' + p[1] + '/' + p[0]; })() : ''
+  }, function (s, r) {
+    manageMsg(s < 300, s < 300 ? 'Batch added: ' + r.batchNo : ((r && r.error) || 'Failed'));
+    if (s < 300) loadCorePanels();
+  });
+};
+document.getElementById('btn-add-vendor').onclick = function () {
+  post('/api/vendors', { name: document.getElementById('vn-name').value, type: document.getElementById('vn-type').value, phone: document.getElementById('vn-phone').value, email: document.getElementById('vn-email').value }, function (s, r) {
+    manageMsg(s < 300, s < 300 ? 'Vendor added: ' + r.name : ((r && r.error) || 'Failed'));
+    if (s < 300) loadCorePanels();
+  });
+};
+document.getElementById('btn-snapshot').onclick = function () {
+  post('/api/reports/valuation-snapshots', { label: document.getElementById('snap-label').value }, function (s, r) {
+    manageMsg(s < 300, s < 300 ? 'Snapshot #' + r.id + ' taken (' + r.rows.length + ' SKUs).' : ((r && r.error) || 'Failed'));
+    if (s < 300) loadCorePanels();
+  });
+};
+
 function loadManage() {
+  loadCorePanels();
   loadContractsAndPlans();
   loadPurchaseOrders();
   loadUsersAndBackups();
   loadShiftsAndSuppliers();
+  var btSel = document.getElementById('bt-product');
+  if (btSel) btSel.innerHTML = allProducts.map(function (p) { return '<option value="' + p.id + '">' + p.name + ' (' + p.sku + ')</option>'; }).join('');
   var sel = document.getElementById('pur-product');
   var stSel = document.getElementById('st-product');
   var wgSel = document.getElementById('wg-product');
@@ -1195,6 +1262,7 @@ document.getElementById('place').onclick = function () {
     phone: document.getElementById('customer-phone').value,
     paymentMode: document.getElementById('payment-mode').value,
     source: document.getElementById('order-source').value,
+    salesmanId: document.getElementById('order-salesman').value ? Number(document.getElementById('order-salesman').value) : null,
     deliveryCharge: Number(document.getElementById('delivery-charge').value || 0),
     deliveryDate: document.getElementById('delivery-date').value || '',
     status: document.getElementById('order-status').value,
