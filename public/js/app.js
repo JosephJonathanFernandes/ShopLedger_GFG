@@ -13,7 +13,7 @@ function get(url, cb) {
   x.onload = function () {
     try {
       cb(JSON.parse(x.responseText), x.status);
-    } catch (e) {
+    } catch {
       cb(null, x.status);
     }
   };
@@ -22,7 +22,7 @@ function get(url, cb) {
 
 function withPin(x) {
   var pin = null;
-  try { pin = sessionStorage.getItem('shopledger-pin'); } catch (e) {}
+  try { pin = sessionStorage.getItem('shopledger-pin'); } catch {}
   if (pin) x.setRequestHeader('x-shop-pin', pin);
 }
 
@@ -35,7 +35,7 @@ function post(url, data, cb) {
     var parsed = {};
     try {
       parsed = JSON.parse(x.responseText);
-    } catch (e) {
+    } catch {
       parsed = { error: x.responseText || 'Request failed' };
     }
     cb(x.status, parsed);
@@ -50,7 +50,7 @@ function put(url, data, cb) {
   withPin(x);
   x.onload = function () {
     var parsed = {};
-    try { parsed = JSON.parse(x.responseText); } catch (e) { parsed = { error: x.responseText || 'Request failed' }; }
+    try { parsed = JSON.parse(x.responseText); } catch { parsed = { error: x.responseText || 'Request failed' }; }
     cb(x.status, parsed);
   };
   x.send(JSON.stringify(data));
@@ -107,7 +107,7 @@ function loadDashboardSummary() {
 }
 
 function renderCatalogTable() {
-  var search = (document.getElementById('pos-search').value || '').toLowerCase().trim();
+  var search = (document.getElementById('pos-search') ? document.getElementById('pos-search').value : '').toLowerCase().trim();
   var html = '';
   var sorted = allProducts.slice();
   var sortMode = document.getElementById('pos-sort') ? document.getElementById('pos-sort').value : 'default';
@@ -214,10 +214,10 @@ function postPreviewDebounced(payload, cb) {
 }
 
 function saveCartDraft() {
-  try { localStorage.setItem('shopledger-cart', JSON.stringify(cartQuantities)); } catch (e) {}
+  try { localStorage.setItem('shopledger-cart', JSON.stringify(cartQuantities)); } catch {}
 }
 function clearCartDraft() {
-  try { localStorage.removeItem('shopledger-cart'); } catch (e) {}
+  try { localStorage.removeItem('shopledger-cart'); } catch {}
 }
 
 function updateCartPreview() {
@@ -715,7 +715,7 @@ function agentBubble(who, text, skipSave) {
       var hist = JSON.parse(localStorage.getItem('shopledger-agent-chat') || '[]');
       hist.push({ who: who, text: String(text) });
       localStorage.setItem('shopledger-agent-chat', JSON.stringify(hist.slice(-40)));
-    } catch (e) {}
+    } catch {}
   }
 }
 
@@ -726,7 +726,7 @@ function restoreAgentHistory() {
   try {
     var hist = JSON.parse(localStorage.getItem('shopledger-agent-chat') || '[]');
     hist.forEach(function (h) { agentBubble(h.who, h.text, true); });
-  } catch (e) {}
+  } catch {}
 }
 
 function loadAgentPanel() {
@@ -1090,7 +1090,7 @@ function loadAnalytics() {
 }
 
 function refreshCurrentUser() {
-  get('/api/auth/me', function (data, status) {
+  get('/api/auth/me', function (data) {
     var el = document.getElementById('current-user');
     if (data && data.user) {
       el.style.display = '';
@@ -1391,7 +1391,7 @@ document.getElementById('btn-backup').onclick = function () {
 };
 document.getElementById('btn-reset-db').onclick = function () {
   if (!confirm('Reset database to starter data? This cannot be undone.')) return;
-  post('/api/admin/reset?key=' + encodeURIComponent(document.getElementById('admin-key').value), {}, function (s, r) {
+  post('/api/admin/reset?key=' + encodeURIComponent(document.getElementById('admin-key').value), {}, function (s) {
     manageMsg(s < 300, s < 300 ? 'Database reset.' : 'Reset failed (check admin key)'); if (s < 300) refreshAll();
   });
 };
@@ -1402,7 +1402,7 @@ document.getElementById('btn-add-coupon').onclick = function () {
     code: code, type: document.getElementById('cp-type').value, value: document.getElementById('cp-value').value,
     minOrder: document.getElementById('cp-min').value, maxDiscount: document.getElementById('cp-max').value || null
   };
-  post('/api/coupons', payload, function (s, r) {
+  post('/api/coupons', payload, function (s) {
     if (s === 201) { manageMsg(true, 'Coupon created: ' + code); loadManage(); return; }
     // Already exists in DB -> update it via PUT
     put('/api/coupons/' + encodeURIComponent(code), payload, function (s2) {
@@ -1562,10 +1562,10 @@ document.getElementById('btn-wastage').onclick = function () {
 try {
   var savedPin = sessionStorage.getItem('shopledger-pin');
   if (savedPin) document.getElementById('shop-pin').value = savedPin;
-} catch (e) {}
+} catch {}
 document.getElementById('btn-save-pin').onclick = function () {
   var v = document.getElementById('shop-pin').value;
-  try { if (v) sessionStorage.setItem('shopledger-pin', v); else sessionStorage.removeItem('shopledger-pin'); } catch (e) {}
+  try { if (v) sessionStorage.setItem('shopledger-pin', v); else sessionStorage.removeItem('shopledger-pin'); } catch {}
   this.textContent = v ? 'PIN Saved ✓' : 'Unlock';
   refreshCurrentUser();
 };
@@ -1728,10 +1728,10 @@ if ('serviceWorker' in navigator) {
   function reset() {
     clearTimeout(timer);
     var hasPin = false;
-    try { hasPin = !!sessionStorage.getItem('shopledger-pin'); } catch (e) {}
+    try { hasPin = !!sessionStorage.getItem('shopledger-pin'); } catch {}
     if (!hasPin) return;
     timer = setTimeout(function () {
-      try { sessionStorage.removeItem('shopledger-pin'); } catch (e) {}
+      try { sessionStorage.removeItem('shopledger-pin'); } catch {}
       location.reload();
     }, 15 * 60 * 1000);
   }
@@ -1745,7 +1745,7 @@ if ('serviceWorker' in navigator) {
 try {
   var draft = JSON.parse(localStorage.getItem('shopledger-cart') || '{}');
   Object.keys(draft).forEach(function (k) { var v = parseInt(draft[k], 10); if (v > 0) cartQuantities[k] = v; });
-} catch (e) {}
+} catch {}
 refreshCurrentUser();
 
 // Initial boot

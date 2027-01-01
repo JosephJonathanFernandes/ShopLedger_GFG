@@ -150,7 +150,7 @@ router.post('/pricing/preview', function (req, res) {
   for (var i = 0; i < rawItems.length; i++) {
     var p = null;
     for (var j = 0; j < db.products.length; j++) {
-      if (db.products[j].id == rawItems[i].id) {
+      if (String(db.products[j].id) === String(rawItems[i].id)) { // loose-by-design id match
         p = db.products[j];
         break;
       }

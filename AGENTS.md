@@ -1,19 +1,20 @@
 # ShopLedger — Agent Instructions
 
-Node.js (≥18) + Express 4 point-of-sale: billing, GST invoicing, inventory,
+Node.js (≥18) + Express 5 point-of-sale: billing, GST invoicing, inventory,
 Khata credit, suppliers, shifts, loyalty points, and a local agent with
 automations. Single app, no monorepo, no build step. CommonJS throughout
 (`var`, `require`, `exports`), two-space indent, single quotes, semicolons.
 
-## Commands (exact — no lint/typecheck/build scripts exist)
+## Commands (exact)
 
-- Install: `npm install`
-- Start: `npm start` (`node server.js`, port 3000 or `$PORT`)
+- Install: `npm ci` (or `npm install`)
+- Start: `npm start` (`node server.js`, port 3000 or `$PORT`) · Docker: `docker build -t shopledger .`
 - Test: `npm test` (= `node --test`, built-in `node:test`)
 - One test file: `node --test test/agent.test.js`
-- Syntax check: `node --check server.js` / `node --check public/js/app.js`
+- Syntax gate: `npm run check` (all JS files) · Lint: `npm run lint` (ESLint 9 flat config, must be clean)
+- Smoke: `npm run smoke` (`scripts/smoke.ps1`, temp DB)
 
-No other scripts exist in `package.json`. Never invent commands.
+CI (`.github/workflows/ci.yml`) runs check + lint + tests + smoke on Node 18/20/22. Never invent commands beyond `package.json`.
 
 ## Architecture map
 

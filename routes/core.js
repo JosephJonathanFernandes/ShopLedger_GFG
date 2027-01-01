@@ -60,6 +60,12 @@ router.put('/vendors/:id', function (req, res) {
   res.json(r.vendor);
 });
 
+// --- Data integrity audit ---
+router.get('/admin/audit-data', function (req, res) {
+  var db = store.read();
+  res.json(store.audit(db));
+});
+
 // --- Valuation snapshots ---
 router.get('/reports/valuation-snapshots', function (req, res) {
   res.json(core.listSnapshots(store.read()));

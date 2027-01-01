@@ -18,7 +18,7 @@ customers and orders. Override the location with `SHOPLEDGER_DB=/path/db.json`
 (useful for tests/deployments). Writes are atomic (tmp file + rename).
 
 Set `SHOPLEDGER_ADMIN_KEY` to enable admin export/backup/reset:
-`GET /api/admin/export?key=…`, `GET /api/admin/backup?key=…`, `POST /api/admin/reset?key=…`.
+`GET /api/admin/export?key=…`, `GET /api/admin/backups?key=…`, `POST /api/admin/reset?key=…`.
 
 ## Features
 
@@ -43,7 +43,7 @@ Set `SHOPLEDGER_ADMIN_KEY` to enable admin export/backup/reset:
   list, and estimated profit (revenue − purchases − expenses − returns).
   Dashboard summary at `GET /api/reports/dashboard`; health at `/api/health`.
 
-## Agent & Automations (v1.1.0)
+## Agent & Automations
 
 A local agent (no external API key / LLM required) answers plain-language
 questions by running registered **skills** against live data, in the **Agent**
@@ -62,6 +62,32 @@ Khata near credit limit, GST mismatches and pending orders:
 `AGENT_SCHEDULE_MS=900000` to run them on a timer in the server process.
 
 All agent runs are audit-logged (`GET /api/agent/log`).
+
+## v2.8 — Professionalization
+
+- **Stack upgraded:** Express 5.3 (built-in JSON parser, `body-parser` removed),
+  nodemailer 11; lockfile regenerated (`npm ci` ready).
+- **Tooling:** ESLint 9 flat config (`npm run lint`, 0 errors/warnings),
+  repo-wide syntax gate (`npm run check`, 60 files), GitHub Actions CI
+  (Node 18/20/22: check + lint + test + smoke).
+- **Runtime hardening:** CSP + CORS allowlist (`CORS_ALLOWED_ORIGINS`),
+  `trust proxy` opt-in, invalid-JSON → clean 400, graceful SIGTERM/SIGINT
+  shutdown, `/ready` readiness endpoint distinct from `/health` liveness.
+- **Deployment:** production `Dockerfile` (non-root, `/data` volume,
+  healthcheck) + `.dockerignore`; `.env.example` documents every variable.
+- **Docs:** `docs/architecture.md`, `docs/deployment.md`, `CONTRIBUTING.md`,
+  `SECURITY.md`, structured `CHANGELOG.md`; README reorganized
+  (Run → Features → Agent → Release notes → Layout).
+- **Data integrity:** `GET /api/admin/audit-data` verifies every stored
+  reference (orders→products/customers, settlements, purchases, plans) and
+  ID-counter sanity.
+- **Cleanup:** stale `console.log` in `server.js` replaced by structured
+  shutdown logging; loose `==` ID comparisons made explicit
+  (`String(a) === String(b)`); 130 tests passing.
+
+## Release notes
+
+Full release history is in [CHANGELOG.md](CHANGELOG.md). The sections below were kept for the feature notes of each release.
 
 ## v1.2 additions
 
@@ -152,7 +178,7 @@ All agent runs are audit-logged (`GET /api/agent/log`).
   admin. Signed-in user shown in the topbar (`GET /api/auth/me`); order
   audit entries are stamped with the user.
 - **Snapshot backups** — on-disk backups next to the DB with 10-file
-  rotation: `POST/GET /api/admin/backups`, `POST /api/admin/backups/:name/restore`
+  rotation: `POST/GET /api/admin/backupss`, `POST /api/admin/backups/:name/restore`
   (admin key + admin PIN), Manage-tab create/list/restore UI.
 - **Customer credit hold** — deactivate a Khata account
   (`active:false`) to block further credit billing until reactivated.

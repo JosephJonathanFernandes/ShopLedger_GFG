@@ -1,7 +1,8 @@
 module.exports = {
   port: process.env.PORT || 3000,
 
-  // used by /api/admin/export and /api/admin/reset
+  // Admin key for /api/admin/* endpoints (export, backups, reset, archive).
+  // Never hardcode a real key here — set SHOPLEDGER_ADMIN_KEY in the environment.
   adminKey: process.env.SHOPLEDGER_ADMIN_KEY || '',
 
   shop: {

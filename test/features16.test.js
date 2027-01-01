@@ -100,7 +100,7 @@ test('delivery sheet groups charges by rider and lists rows', () => {
   ordersLib.dispatch(db, o1.id, 'Suresh', 40);
   const o2 = ordersLib.add(db, { customer: 'B', status: 'pending', items: [], total: 300, subtotal: 300, discount: 0, tax: 0, date: dates.today() });
   ordersLib.dispatch(db, o2.id, 'Suresh', 20);
-  const o3 = ordersLib.add(db, { customer: 'C', status: 'completed', items: [], total: 900, subtotal: 900, discount: 0, tax: 0, date: dates.today() }); // never dispatched -> excluded
+  ordersLib.add(db, { customer: 'C', status: 'completed', items: [], total: 900, subtotal: 900, discount: 0, tax: 0, date: dates.today() }); // never dispatched -> excluded
 
   const sheet = reports.getDeliverySheet(db, {});
   assert.equal(sheet.rows.length, 2);

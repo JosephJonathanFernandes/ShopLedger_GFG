@@ -1,5 +1,6 @@
+'use strict';
+
 var express = require('express');
-var bodyParser = require('body-parser');
 var path = require('path');
 
 var config = require('./config');
@@ -17,6 +18,7 @@ var coreRoutes = require('./routes/core');
 
 var app = express();
 app.disable('x-powered-by');
+app.set('trust proxy', process.env.TRUST_PROXY === '1' ? 1 : false);
 
 // Apply saved shop settings (if any) on boot.
 try {
@@ -26,13 +28,28 @@ try {
   }
 } catch (e) { /* db will be seeded on first read */ }
 
+// Optional CORS allowlist: CORS_ALLOWED_ORIGINS=https://pos.example.com,https://admin.example.com
+var allowedOrigins = String(process.env.CORS_ALLOWED_ORIGINS || '').split(',').map(function (s) { return s.trim(); }).filter(Boolean);
+app.use(function (req, res, next) {
+  var origin = req.get && req.get('Origin');
+  if (origin && allowedOrigins.indexOf(origin) !== -1) {
+    res.setHeader('Access-Control-Allow-Origin', origin);
+    res.setHeader('Vary', 'Origin');
+    res.setHeader('Access-Control-Allow-Methods', 'GET,POST,PUT,DELETE,OPTIONS');
+    res.setHeader('Access-Control-Allow-Headers', 'Content-Type, x-shop-pin');
+    if (req.method === 'OPTIONS') return res.sendStatus(204);
+  }
+  next();
+});
+
 app.use(function (req, res, next) {
   res.setHeader('X-Content-Type-Options', 'nosniff');
   res.setHeader('X-Frame-Options', 'SAMEORIGIN');
   res.setHeader('Referrer-Policy', 'no-referrer');
+  res.setHeader('Content-Security-Policy', "default-src 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline'; script-src 'self'; connect-src 'self'; frame-ancestors 'self'");
   next();
 });
-app.use(bodyParser.json({ limit: '1mb' }));
+app.use(express.json({ limit: '1mb' }));
 app.use(require('./lib/auth').middleware);
 
 // Rate-limit agent endpoints (60/min) and email endpoints (10/min) per client.
@@ -51,7 +68,7 @@ app.use('/api', function (req, res, next) {
   }
   return next();
 });
-app.use(express.static(path.join(__dirname, 'public')));
+app.use(express.static(path.join(__dirname, 'public'), { maxAge: '1h', etag: true }));
 
 function healthHandler(req, res) {
   var out = { ok: true, version: require('./package.json').version };
@@ -76,6 +93,16 @@ function healthHandler(req, res) {
 }
 app.get('/health', healthHandler);
 app.get('/api/health', healthHandler);
+
+// Liveness vs readiness: /ready fails (503) when the DB is unreadable.
+app.get('/ready', function (req, res) {
+  try {
+    store.read();
+    res.json({ ready: true, version: require('./package.json').version });
+  } catch (e) {
+    res.status(503).json({ ready: false, error: String((e && e.message) || e) });
+  }
+});
 
 app.use('/api', productRoutes);
 app.use('/api', orderRoutes);
@@ -110,7 +137,11 @@ app.get('/orders/:id/challan', function (req, res) {
 });
 
 app.use('/api', function (req, res) { res.status(404).json({ error: 'Not found: ' + req.method + ' ' + req.originalUrl }); });
-app.use(function (err, req, res, next) {
+// Express identifies error handlers by arity (4 args); `next` is intentionally unused.
+app.use(function (err, req, res, next) { // eslint-disable-line no-unused-vars
+  if (err && err.type === 'entity.parse.failed') {
+    return res.status(400).json({ error: 'Invalid JSON body' });
+  }
   console.error(err && err.stack || err);
   res.status(500).json({ error: 'Internal server error' });
 });
@@ -139,9 +170,20 @@ if (scheduleMs > 0) {
 }
 
 if (require.main === module) {
-  app.listen(config.port, function () {
+  var server = app.listen(config.port, function () {
     console.log('ShopLedger listening on http://localhost:' + config.port);
   });
+  // Graceful shutdown: stop accepting, drain briefly, then exit.
+  var shuttingDown = false;
+  function shutdown(signal) {
+    if (shuttingDown) return;
+    shuttingDown = true;
+    console.log(signal + ' received, shutting down…');
+    server.close(function () { process.exit(0); });
+    setTimeout(function () { process.exit(1); }, 10000).unref();
+  }
+  process.on('SIGTERM', function () { shutdown('SIGTERM'); });
+  process.on('SIGINT', function () { shutdown('SIGINT'); });
 }
 
 module.exports = app;
